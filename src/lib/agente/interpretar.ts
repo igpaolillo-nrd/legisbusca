@@ -1,5 +1,5 @@
 import { BARRIOS } from "./comunas";
-import { TEMAS, STOP } from "./lexico";
+import { STOP, TEMAS } from "./lexico";
 import { anioEnBuenosAires, fechaEnBuenosAires, normalizar } from "./normalizar";
 
 export type TipoProyecto = {
@@ -95,8 +95,10 @@ export function interpretar(texto: string, ahora = new Date()): Interpretacion {
   trabajo = lugar.resto;
   const temas = tomarTemas(trabajo);
   trabajo = temas.resto;
+  const dicho = temas.termino ? { resto: trabajo } : tomarTemaDicho(trabajo);
+  trabajo = dicho.resto;
   const autorTexto = tomarAutor(trabajo);
-  const termino = temas.termino ?? lugar.lugar?.termino;
+  const termino = temas.termino ?? dicho.termino ?? lugar.lugar?.termino;
 
   if (temas.nota) advertencias.push(temas.nota);
   if (lugar.lugar?.origen === "barrio" && !lugar.lugar.nombre.includes(" ")) {
@@ -469,9 +471,24 @@ function tomarAutor(texto: string): string | undefined {
   }
   for (const match of texto.matchAll(/\b(?:de|del)\s+([a-z]+(?:\s+[a-z]+){0,3})/g)) {
     const nombre = mejorNombre(match[1] ?? "");
-    if (nombre) return nombre;
+    if (!nombre) continue;
+    const significativos = nombre.split(/\s+/).filter((token) => !PARTICULAS.has(token));
+    if (significativos.length === 1) return nombre;
   }
   return undefined;
+}
+
+function tomarTemaDicho(texto: string): { termino?: string; resto: string } {
+  const match = texto.match(
+    /\b(?:respecto de|acerca de|en materia de|en relacion con|en relacion a|referid[oa] a|relacionad[oa]s? con|sobre)\s+([a-z0-9]+(?:\s+[a-z0-9]+){0,6})/,
+  );
+  if (!match?.[1]) return { resto: texto };
+  const palabras = match[1]
+    .split(/\s+/)
+    .filter((palabra) => palabra.length > 2 && !STOP.has(palabra));
+  const utiles = palabras.slice(0, 4);
+  if (utiles.length === 0) return { resto: texto };
+  return { termino: utiles.join(" ").toUpperCase(), resto: texto.replace(match[0], " ") };
 }
 
 function mejorNombre(captura: string): string | undefined {

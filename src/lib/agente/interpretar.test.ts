@@ -94,6 +94,20 @@ describe("intérprete legislativo", () => {
     expect(lectura.termino).toBe("VILLA CRESPO");
   });
 
+  it("lee inteligencia artificial como sumario de una ley, no como autor", () => {
+    const lectura = interpretar("que ley hay respecto de inteligencia artificial?", AHORA);
+    expect(lectura.modo).toBe("dirigida");
+    expect(lectura.tipo).toEqual({ id: "1", nombre: "LEY" });
+    expect(lectura.termino).toBe("INTELIGENCIA ARTIFICIAL");
+    expect(lectura.autorTexto).toBeUndefined();
+  });
+
+  it("usa el tema dicho cuando no está en el léxico", () => {
+    const lectura = interpretar("proyectos respecto de huertas comunitarias", AHORA);
+    expect(lectura.termino).toBe("HUERTAS COMUNITARIAS");
+    expect(lectura.autorTexto).toBeUndefined();
+  });
+
   it("en modo literal no traduce la frase", () => {
     const lectura = literalizar(interpretar("No puedo pagar el alquiler", AHORA), "No puedo pagar el alquiler");
     expect(lectura.termino).toBe("No puedo pagar el alquiler");

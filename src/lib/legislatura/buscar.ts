@@ -200,12 +200,33 @@ async function ejecutarDirigida(interpretacion: Interpretacion, fetchImpl: Fetch
   const comision = interpretacion.comisionTexto
     ? await resolver(interpretacion.comisionTexto, "GetUbicaciones", fetchImpl)
     : null;
+  const sinTema = !interpretacion.termino && !interpretacion.lugar;
+  const algunFiltroResuelto = Boolean(autor || comision);
+  const frena = sinTema && !algunFiltroResuelto && Boolean(interpretacion.autorTexto || interpretacion.comisionTexto);
   const advertencias: string[] = [];
   if (interpretacion.autorTexto && !autor) {
-    advertencias.push(`No encontré «${interpretacion.autorTexto}» entre los autores del registro. Sigo sin ese filtro.`);
+    advertencias.push(
+      frena
+        ? `No encontré «${interpretacion.autorTexto}» entre los autores del registro.`
+        : `No encontré «${interpretacion.autorTexto}» entre los autores del registro. Sigo sin ese filtro.`,
+    );
   }
   if (interpretacion.comisionTexto && !comision) {
-    advertencias.push(`No encontré la comisión «${interpretacion.comisionTexto}». Sigo sin ese filtro.`);
+    advertencias.push(
+      frena
+        ? `No encontré la comisión «${interpretacion.comisionTexto}».`
+        : `No encontré la comisión «${interpretacion.comisionTexto}». Sigo sin ese filtro.`,
+    );
+  }
+  if (frena) {
+    advertencias.push("Sin un tema en el sumario no listo todos los proyectos: el resultado sería cualquier expediente.");
+    return {
+      autorResuelto: autor,
+      comisionResuelta: comision,
+      literal: { cantidad: 0, consultada: false, topeAlcanzado: false },
+      resultados: [],
+      advertencias,
+    };
   }
 
   const comparacion = interpretacion.comparacionLiteral;

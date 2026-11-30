@@ -165,6 +165,11 @@ export const TEMAS: Tema[] = [
     termino: "VEREDA",
     peso: 3,
   },
+  {
+    frases: ["inteligencia artificial"],
+    termino: "INTELIGENCIA ARTIFICIAL",
+    peso: 3,
+  },
 ];
 
 export const STOP = new Set([
@@ -177,7 +182,7 @@ export const STOP = new Set([
   "por", "me", "interesa", "necesito", "saber", "informes", "informe", "pedido",
   "expediente", "numero", "nro", "ciudad", "caba", "legislatura", "algo", "como",
   "cuando", "donde", "cual", "cuales", "son", "estan", "fue", "ser", "es", "tema",
-  "temas", "relacion", "relacionado", "relacionados", "acerca", "ultimo", "ultima",
+  "temas", "relacion", "relacionado", "relacionados", "acerca", "respecto", "materia", "ultimo", "ultima",
   "reciente", "recientes", "nuevo", "nueva", "actual", "actuales", "curso", "publico",
   "publica", "oficial", "consulta", "ver", "mostrar", "todos", "todas", "solo",
   "solamente", "ya", "muy", "mas", "menos", "caro", "caros", "cara", "caras", "alto",
