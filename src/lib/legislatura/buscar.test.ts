@@ -112,6 +112,59 @@ describe("búsqueda dirigida", () => {
     expect(respuesta.resultados[0]?.urlOficial).toContain("expediente.aspx?id=99");
   });
 
+  it("no lista todas las leyes si el único eje era un autor inexistente", async () => {
+    const urls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes("GetAutoresInternos")) {
+        return new Response("<ArrayOfString></ArrayOfString>", {
+          status: 200,
+          headers: { "content-type": "text/xml" },
+        });
+      }
+      return json([expediente()]);
+    };
+
+    const respuesta = await buscar(
+      { modo: "agente", consulta: "declaraciones de Zutano" },
+      { fetchImpl, ahora: AHORA },
+    );
+
+    expect(respuesta.resultados).toEqual([]);
+    expect(respuesta.advertencias.join(" ")).toContain("no listo todos los proyectos");
+    expect(urls.some((url) => url.includes("GetExpedienteAvanzadaJson"))).toBe(false);
+  });
+
+  it("busca leyes de inteligencia artificial por el sumario, no por el autor", async () => {
+    const urls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes("Sumario=INTELIGENCIA+ARTIFICIAL") || url.includes("Sumario=INTELIGENCIA%20ARTIFICIAL")) {
+        return json([
+          expediente({
+            id_expediente: "1268",
+            nro_de_expediente: "1268-D-2026",
+            sumario: "LEY DE USO DE LA INTELIGENCIA ARTIFICIAL EN LA EDUCACIÓN",
+          }),
+        ]);
+      }
+      return json([]);
+    };
+
+    const respuesta = await buscar(
+      { modo: "agente", consulta: "que ley hay respecto de inteligencia artificial?" },
+      { fetchImpl, ahora: AHORA },
+    );
+
+    expect(respuesta.interpretacion.termino).toBe("INTELIGENCIA ARTIFICIAL");
+    expect(respuesta.autorResuelto).toBeNull();
+    expect(respuesta.resultados[0]?.numero).toBe("1268-D-2026");
+    expect(urls.some((url) => url.includes("IdProyectoTipo=1") && url.includes("INTELIGENCIA"))).toBe(true);
+    expect(urls.some((url) => url.includes("GetAutoresInternos"))).toBe(false);
+  });
+
   it("explica cuando el registro no responde", async () => {
     const fetchImpl: FetchLike = async () => json({ mensaje: "no" }, 500);
     const respuesta = await buscar(

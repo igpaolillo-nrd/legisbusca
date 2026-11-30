@@ -36,7 +36,7 @@ export function PanelTraduccion({ respuesta }: { respuesta: RespuestaBusqueda })
           <Paso n="3" titulo="Muestra del registro" />
           <p className="mt-1 text-sm text-[#e7eefc]">
             {resultados.length >= 12 ? "Al menos 12 expedientes" : `${resultados.length} expediente${resultados.length === 1 ? "" : "s"}`}
-            {amplia ? ". La muestra queda amplia: hay tres formas de precisarla." : "."}
+            {amplia ? ". La muestra queda amplia: se puede precisar." : "."}
           </p>
           {literal.consultada ? (
             <p className="mt-1 text-xs text-[#93a4c7]">
@@ -115,7 +115,7 @@ export function Sugerencias({
   return (
     <section className="rounded-3xl border border-[#3b2a66] bg-[#120c22]/80 p-4" aria-label="Formas de acotar la búsqueda">
       <p className="font-mono text-[11px] tracking-[0.18em] text-[#d8b4fe] uppercase">Acotar</p>
-      <h2 className="mt-1 text-sm text-[#f3e8ff]">La consulta admite varias lecturas. Estas tres la acercan.</h2>
+      <h2 className="mt-1 text-sm text-[#f3e8ff]">La consulta admite varias lecturas. Estas la acercan.</h2>
       <ul className="mt-3 space-y-2">
         {ideas.map((idea, indice) => (
           <li key={idea.id}>
