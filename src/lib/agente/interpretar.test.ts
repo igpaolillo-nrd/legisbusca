@@ -108,6 +108,26 @@ describe("intérprete legislativo", () => {
     expect(lectura.autorTexto).toBeUndefined();
   });
 
+  it("busca San Lorenzo como sumario y no lo deja sin eje", () => {
+    const lectura = interpretar("qué proyectos hay de san lorenzo?", AHORA);
+    expect(lectura.modo).toBe("dirigida");
+    expect(lectura.termino).toBe("SAN LORENZO");
+    expect(lectura.autorTexto).toBeUndefined();
+    expect(lectura.tipo).toBeUndefined();
+  });
+
+  it("distingue el club, el pasaje y la obra del estadio", () => {
+    expect(interpretar("proyectos del club San Lorenzo", AHORA).termino).toBe("CLUB SAN LORENZO");
+    expect(interpretar("proyectos del pasaje San Lorenzo", AHORA).termino).toBe("PASAJE SAN LORENZO");
+    expect(interpretar("proyectos del estadio del club San Lorenzo", AHORA).termino).toBe("ESTADIO DEL CLUB SAN LORENZO");
+  });
+
+  it("toma un nombre de dos palabras dicho con «de» aunque no esté en el léxico", () => {
+    const lectura = interpretar("qué proyectos hay de la usina del arte", AHORA);
+    expect(lectura.termino).toBe("USINA DEL ARTE");
+    expect(lectura.autorTexto).toBeUndefined();
+  });
+
   it("en modo literal no traduce la frase", () => {
     const lectura = literalizar(interpretar("No puedo pagar el alquiler", AHORA), "No puedo pagar el alquiler");
     expect(lectura.termino).toBe("No puedo pagar el alquiler");

@@ -170,6 +170,27 @@ export const TEMAS: Tema[] = [
     termino: "INTELIGENCIA ARTIFICIAL",
     peso: 3,
   },
+  {
+    frases: ["estadio del club san lorenzo"],
+    termino: "ESTADIO DEL CLUB SAN LORENZO",
+    peso: 5,
+  },
+  {
+    frases: ["pasaje san lorenzo", "calle san lorenzo"],
+    termino: "PASAJE SAN LORENZO",
+    nota: "En los sumarios no aparece «calle San Lorenzo». El que figura es el pasaje San Lorenzo.",
+    peso: 4,
+  },
+  {
+    frases: ["club san lorenzo", "club atletico san lorenzo", "san lorenzo de almagro"],
+    termino: "CLUB SAN LORENZO",
+    peso: 4,
+  },
+  {
+    frases: ["san lorenzo"],
+    termino: "SAN LORENZO",
+    peso: 2,
+  },
 ];
 
 export const STOP = new Set([

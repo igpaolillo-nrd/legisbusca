@@ -28,6 +28,9 @@ export function sugerir(entrada: {
     lugar?.origen === "barrio";
   if (!amplia) return [];
 
+  const sentidos = cantidad >= UMBRAL_AMPLIO ? sentidosDe(interpretacion.termino) : undefined;
+  if (sentidos) return sentidos;
+
   const ideas: Sugerencia[] = [];
   const base = entrada.consulta.replace(/\s+/g, " ").trim();
 
@@ -104,6 +107,33 @@ function consultaComuna(interpretacion: Interpretacion, lugar: LugarLeido): stri
       : "";
   const cabeza = interpretacion.recencia ? "últimos proyectos ingresados" : "expedientes";
   return [cabeza, tema, `para la Comuna ${lugar.comuna}`].filter(Boolean).join(" ");
+}
+
+function sentidosDe(termino: string | undefined): Sugerencia[] | undefined {
+  if (normalizar(termino ?? "") !== "san lorenzo") return undefined;
+  return [
+    {
+      id: "club",
+      pregunta: "¿Te referís al club San Lorenzo?",
+      consulta: "proyectos del club San Lorenzo",
+      detalle: "En el sumario aparece como «club San Lorenzo» o «San Lorenzo de Almagro».",
+      accion: "buscar",
+    },
+    {
+      id: "calle",
+      pregunta: "¿Buscás una calle o el pasaje San Lorenzo?",
+      consulta: "proyectos del pasaje San Lorenzo",
+      detalle: "No hay una «calle San Lorenzo» en los sumarios. El que figura es el pasaje San Lorenzo.",
+      accion: "buscar",
+    },
+    {
+      id: "obra",
+      pregunta: "¿Querés la obra del estadio?",
+      consulta: "proyectos del estadio del club San Lorenzo",
+      detalle: "La obra figura como «estadio del club San Lorenzo».",
+      accion: "buscar",
+    },
+  ];
 }
 
 function mencionaCalle(consulta: string): boolean {

@@ -97,8 +97,10 @@ export function interpretar(texto: string, ahora = new Date()): Interpretacion {
   trabajo = temas.resto;
   const dicho = temas.termino ? { resto: trabajo } : tomarTemaDicho(trabajo);
   trabajo = dicho.resto;
+  const complemento = temas.termino || dicho.termino ? { resto: trabajo } : tomarComplemento(trabajo);
+  trabajo = complemento.resto;
   const autorTexto = tomarAutor(trabajo);
-  const termino = temas.termino ?? dicho.termino ?? lugar.lugar?.termino;
+  const termino = temas.termino ?? dicho.termino ?? complemento.termino ?? lugar.lugar?.termino;
 
   if (temas.nota) advertencias.push(temas.nota);
   if (lugar.lugar?.origen === "barrio" && !lugar.lugar.nombre.includes(" ")) {
@@ -461,6 +463,26 @@ function tomarTemas(texto: string): {
     nota: principal.nota,
     resto,
   };
+}
+
+function tomarComplemento(texto: string): { termino?: string; resto: string } {
+  let mejor: { termino: string; crudo: string; contenidos: number } | undefined;
+  for (const match of texto.matchAll(/\b(?:de|del)\s+([a-z0-9]+(?:\s+[a-z0-9]+){0,6})/g)) {
+    const tokens = (match[1] ?? "").split(/\s+/).filter(Boolean);
+    while (tokens.length > 0 && esRelleno(tokens[0] ?? "")) tokens.shift();
+    while (tokens.length > 0 && esRelleno(tokens[tokens.length - 1] ?? "")) tokens.pop();
+    const contenidos = tokens.filter((token) => !esRelleno(token) && token.length > 2);
+    if (contenidos.length < 2 || contenidos.length > 4) continue;
+    if (!mejor || contenidos.length > mejor.contenidos) {
+      mejor = { termino: tokens.join(" ").toUpperCase(), crudo: match[0], contenidos: contenidos.length };
+    }
+  }
+  if (!mejor) return { resto: texto };
+  return { termino: mejor.termino, resto: texto.replace(mejor.crudo, " ") };
+}
+
+function esRelleno(token: string): boolean {
+  return STOP.has(token) || PARTICULAS.has(token);
 }
 
 function tomarAutor(texto: string): string | undefined {
