@@ -3,7 +3,9 @@
 import { Marca } from "@/components/marca";
 import { Pie } from "@/components/pie";
 import { Resultados } from "@/components/resultados";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { GrafoTraduccion, PanelTraduccion, PasosEnReposo, Sugerencias } from "@/components/traduccion";
+import type { Sugerencia } from "@/lib/agente/sugerir";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -25,9 +27,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 const EJEMPLOS = [
+  "¿Cuáles son los últimos proyectos ingresados para aplicar en el barrio de Villa Crespo?",
   "No puedo pagar el alquiler",
   "Proyecto de ley de transporte de este año",
-  "Declaraciones de Grillo sobre teatro",
   "Expediente 3509-D-2026",
 ];
 
@@ -55,6 +57,7 @@ export function Consulta({ consultaInicial }: { consultaInicial: string }) {
   const [vision, setVision] = useState(false);
   const [imagenPendiente, setImagenPendiente] = useState<{ datos: string; mime: string; vista: string } | null>(null);
   const archivo = useRef<HTMLInputElement>(null);
+  const campo = useRef<HTMLInputElement>(null);
   const reconocimiento = useRef<Reconocimiento | null>(null);
   const buscarAlCortar = useRef(false);
   const ultima = useRef("");
@@ -107,6 +110,17 @@ export function Consulta({ consultaInicial }: { consultaInicial: string }) {
       setAviso("No pude completar la consulta. Reintentá en unos segundos.");
       setFase(respuesta ? "listo" : "inicio");
     }
+  }
+
+  function elegirSugerencia(idea: Sugerencia) {
+    if (idea.accion === "completar") {
+      setTexto(idea.consulta);
+      setAviso("Completá la calle o la avenida y buscá de nuevo.");
+      campo.current?.focus();
+      return;
+    }
+    setNotaOrigen("");
+    void ejecutar(idea.consulta, true);
   }
 
   function dictar() {
@@ -213,34 +227,46 @@ export function Consulta({ consultaInicial }: { consultaInicial: string }) {
     }
   }
 
-  const enResultados = fase !== "inicio";
-
   return (
-    <div className="flex min-h-dvh flex-col bg-[#202124] text-[#e8eaed]">
-      <header className={enResultados ? "px-4 pt-4" : "px-4 pt-[12vh] sm:pt-[16vh]"}>
-        <div className={enResultados ? "mx-auto flex w-full max-w-3xl items-center gap-4" : "mx-auto flex w-full max-w-[584px] flex-col items-center"}>
-          <div className={enResultados ? "" : "mb-7 text-center"}>
-            <h1>
-              <Marca chica={enResultados} />
-            </h1>
-            {enResultados ? null : (
-              <p className="mt-3 text-sm text-[#9aa0a6]">Expedientes de la Legislatura de la Ciudad</p>
-            )}
+    <div className="relative flex min-h-dvh flex-col text-[#e7eefc]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(56,189,248,0.08),transparent_32%),linear-gradient(#070b16,#070b16)]" />
+      <div className="pointer-events-none absolute inset-0 opacity-50 [background-image:radial-gradient(#1e3a5f_1px,transparent_1px)] [background-size:22px_22px]" />
+      <div className="relative flex min-h-dvh flex-col">
+      <header className="border-b border-[#16304f] px-4 py-3">
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-mono text-[10px] tracking-[0.22em] text-[#67e8f9]">AGENTE · CONSULTA PÚBLICA</p>
+              <h1>
+                <Marca chica />
+              </h1>
+            </div>
+            <nav className="flex flex-wrap gap-2" aria-label="Secciones">
+              <Link href="/" aria-current="page" className={pastillaActiva}>
+                Consulta
+              </Link>
+              <Link href="/clasica" className={pastilla}>
+                Versión clásica
+              </Link>
+              <Link href="/atencion" className={pastilla}>
+                Atención
+              </Link>
+            </nav>
           </div>
           <form
             id="contenido"
             role="search"
-            className={cn("w-full", enResultados && "min-w-0 flex-1")}
+            className="w-full"
             onSubmit={(evento) => {
               evento.preventDefault();
               setNotaOrigen("");
               void ejecutar(texto, agente);
             }}
           >
-            <div className="flex min-h-12 items-center gap-1 rounded-full border border-[#5f6368] bg-[#303134] px-1.5 focus-within:border-[#8ab4f8]">
+            <div className="flex min-h-12 items-center gap-1 rounded-2xl border border-[#1e3a5f] bg-[#0c1733] px-1.5 shadow-[0_0_0_1px_rgba(103,232,249,0.05)] focus-within:border-[#67e8f9]">
               <DropdownMenu>
                 <DropdownMenuTrigger
-                  className="inline-flex size-10 items-center justify-center rounded-full text-[#e8eaed] hover:bg-white/10"
+                  className="inline-flex size-10 items-center justify-center rounded-full text-[#dbe7ff] hover:bg-white/10"
                   aria-label="Más opciones"
                 >
                   <Plus />
@@ -252,13 +278,14 @@ export function Consulta({ consultaInicial }: { consultaInicial: string }) {
               </DropdownMenu>
               <Input
                 id="consulta"
+                ref={campo}
                 value={texto}
                 onChange={(evento) => setTexto(evento.target.value)}
-                placeholder="Contame el tema, el expediente o el autor"
+                placeholder="Preguntá como se lo contarías a otra persona"
                 aria-label="Consulta de expedientes"
                 enterKeyHint="search"
                 autoComplete="off"
-                className="h-11 border-0 bg-transparent px-2 text-base text-[#e8eaed] shadow-none placeholder:text-[#9aa0a6] focus-visible:border-transparent focus-visible:ring-0 md:text-base dark:bg-transparent"
+                className="h-11 border-0 bg-transparent px-2 text-base text-[#e7eefc] shadow-none placeholder:text-[#7f93b5] focus-visible:border-transparent focus-visible:ring-0 md:text-base dark:bg-transparent"
               />
               <Button
                 type="button"
@@ -266,7 +293,7 @@ export function Consulta({ consultaInicial }: { consultaInicial: string }) {
                 size="icon"
                 aria-pressed={escuchando}
                 aria-label={escuchando ? "Detener el dictado" : "Dictar la consulta"}
-                className={cn("rounded-full text-[#e8eaed] hover:bg-white/10", escuchando && "text-[#f28b82]")}
+                className={cn("rounded-full text-[#dbe7ff] hover:bg-white/10", escuchando && "text-[#f9a8d4]")}
                 onClick={dictar}
               >
                 <Mic />
@@ -276,7 +303,7 @@ export function Consulta({ consultaInicial }: { consultaInicial: string }) {
                 variant="ghost"
                 size="icon"
                 aria-label="Buscar a partir de una imagen"
-                className="rounded-full text-[#e8eaed] hover:bg-white/10"
+                className="rounded-full text-[#dbe7ff] hover:bg-white/10"
                 onClick={() => archivo.current?.click()}
               >
                 <Camera />
@@ -288,8 +315,8 @@ export function Consulta({ consultaInicial }: { consultaInicial: string }) {
                 className={cn(
                   "mr-1 hidden h-8 shrink-0 items-center rounded-full border px-3 text-xs sm:inline-flex",
                   agente
-                    ? "border-[#8ab4f8] bg-[#394457] text-[#d2e3fc]"
-                    : "border-[#5f6368] text-[#9aa0a6]",
+                    ? "border-[#67e8f9] bg-[#083044] text-[#c4f4ff]"
+                    : "border-[#1e3a5f] text-[#7f93b5]",
                 )}
               >
                 {agente ? "Modo agente" : "Modo literal"}
@@ -312,41 +339,41 @@ export function Consulta({ consultaInicial }: { consultaInicial: string }) {
               onClick={() => setAgente((valor) => !valor)}
               className={cn(
                 "mx-auto mt-3 flex h-8 items-center rounded-full border px-3 text-xs sm:hidden",
-                agente ? "border-[#8ab4f8] bg-[#394457] text-[#d2e3fc]" : "border-[#5f6368] text-[#9aa0a6]",
+                agente ? "border-[#67e8f9] bg-[#083044] text-[#c4f4ff]" : "border-[#1e3a5f] text-[#7f93b5]",
               )}
             >
               {agente ? "Modo agente" : "Modo literal"}
             </button>
           </form>
         </div>
-        {enResultados ? null : (
-          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link href="/clasica" className={cn(botonSecundario, buttonVariants({ variant: "secondary", size: "lg" }))}>
-              Versión clásica
-            </Link>
-            <Link href="/atencion" className={cn(botonSecundario, buttonVariants({ variant: "secondary", size: "lg" }))}>
-              Atención al ciudadano
-            </Link>
-          </div>
-        )}
       </header>
 
-      <main className="flex-1">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-4">
         {fase === "inicio" ? (
-          <div className="mx-auto mt-8 flex max-w-3xl flex-wrap justify-center gap-2 px-4">
-            {EJEMPLOS.map((ejemplo) => (
-              <button
-                key={ejemplo}
-                type="button"
-                className="rounded-full border border-[#3c4043] px-3 py-1.5 text-left text-sm text-[#bdc1c6] hover:border-[#9aa0a6] hover:text-white"
-                onClick={() => {
-                  setNotaOrigen("");
-                  void ejecutar(ejemplo, true);
-                }}
-              >
-                {ejemplo}
-              </button>
-            ))}
+          <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)_320px]">
+            <PasosEnReposo />
+            <GrafoTraduccion respuesta={null} />
+            <section className="rounded-3xl border border-[#1e3a5f] bg-[#07101f]/85 p-4">
+              <p className="font-mono text-[11px] tracking-[0.18em] text-[#d8b4fe] uppercase">Probar</p>
+              <h2 className="mt-1 text-sm text-[#f3e8ff]">Una pregunta alcanza. Estas cuatro muestran la traducción.</h2>
+              <ul className="mt-3 space-y-2">
+                {EJEMPLOS.map((ejemplo, indice) => (
+                  <li key={ejemplo}>
+                    <button
+                      type="button"
+                      className="w-full rounded-2xl border border-[#1e3a5f] bg-[#0c1020] px-3 py-2 text-left text-sm leading-5 text-[#dbe7ff] hover:border-[#67e8f9]"
+                      onClick={() => {
+                        setNotaOrigen("");
+                        void ejecutar(ejemplo, true);
+                      }}
+                    >
+                      <span className="font-mono text-[11px] text-[#67e8f9]">{indice + 1}</span>
+                      <span className="mt-0.5 block">{ejemplo}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           </div>
         ) : null}
 
@@ -374,22 +401,19 @@ export function Consulta({ consultaInicial }: { consultaInicial: string }) {
           </div>
         ) : null}
         {fase === "listo" && respuesta && !respuesta.error ? (
-          <div className="mt-6">
-            <Resultados respuesta={respuesta} notaOrigen={notaOrigen} />
+          <div className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)_340px]">
+            <PanelTraduccion respuesta={respuesta} />
+            <div className="hidden lg:block">
+              <GrafoTraduccion respuesta={respuesta} />
+            </div>
+            <div className="flex flex-col gap-4">
+              {notaOrigen ? <p className="text-sm leading-5 text-[#c5d2e8]">{notaOrigen}</p> : null}
+              <Sugerencias ideas={respuesta.sugerencias ?? []} onElegir={elegirSugerencia} />
+              <Resultados respuesta={respuesta} />
+            </div>
           </div>
         ) : null}
       </main>
-
-      {enResultados ? (
-        <div className="flex justify-center gap-3 px-4 pb-2">
-          <Link href="/clasica" className="text-sm text-[#8ab4f8] hover:underline">
-            Versión clásica
-          </Link>
-          <Link href="/atencion" className="text-sm text-[#8ab4f8] hover:underline">
-            Atención al ciudadano
-          </Link>
-        </div>
-      ) : null}
       <Pie />
 
       <Dialog open={ayuda} onOpenChange={setAyuda}>
@@ -400,20 +424,23 @@ export function Consulta({ consultaInicial }: { consultaInicial: string }) {
               El registro oficial busca una frase dentro del sumario. Una oración cotidiana casi nunca está escrita así y la búsqueda queda en cero.
             </DialogDescription>
           </DialogHeader>
-          <ol className="list-decimal space-y-2 pl-4 text-sm text-[#e8eaed]">
+          <ol className="list-decimal space-y-2 pl-4 text-sm text-[#e7eefc]">
             <li>Lee la consulta, venga escrita, dictada o leída de una imagen.</li>
-            <li>Reconoce número de expediente, ley, tipo, año, autor, comisión y tema.</li>
-            <li>Se queda con una palabra que sí puede aparecer en un sumario, como ALQUILER en lugar de «no puedo pagar el alquiler».</li>
+            <li>La convierte en filtros: sumario, tipo, año, comuna, autor o número.</li>
+            <li>Si la muestra es amplia, propone tres acotaciones a partir de la misma pregunta.</li>
             <li>Muestra cuántos resultados daba la frase completa y cuántos da la búsqueda dirigida.</li>
           </ol>
         </DialogContent>
       </Dialog>
+      </div>
     </div>
   );
 }
 
-const botonSecundario =
-  "h-10 rounded-md border-[#5f6368] bg-[#303134] px-4 text-[#e8eaed] hover:border-[#9aa0a6] hover:bg-[#3c4043]";
+const pastilla =
+  "inline-flex h-8 items-center rounded-full border border-[#1e3a5f] px-3 text-xs text-[#c5d2e8] hover:border-[#67e8f9] hover:text-white";
+const pastillaActiva =
+  "inline-flex h-8 items-center rounded-full border border-[#67e8f9] bg-[#083044] px-3 text-xs text-[#c4f4ff]";
 
 function crearReconocimiento(): Reconocimiento | null {
   if (typeof window === "undefined") return null;

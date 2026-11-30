@@ -1,6 +1,7 @@
 import { interpretar, literalizar, type Interpretacion } from "@/lib/agente/interpretar";
 import { aplicarRefinamiento, refinarConModelo, type Refinamiento } from "@/lib/agente/modelo";
 import { normalizar } from "@/lib/agente/normalizar";
+import { sugerir, type Sugerencia } from "@/lib/agente/sugerir";
 import {
   autocompletar,
   buscarAvanzada,
@@ -35,6 +36,7 @@ export type RespuestaBusqueda = {
   comisionResuelta: OpcionCatalogo | null;
   literal: { cantidad: number; consultada: boolean; topeAlcanzado: boolean };
   resultados: Expediente[];
+  sugerencias: Sugerencia[];
   advertencias: string[];
   error?: string;
   duracionMs: number;
@@ -50,6 +52,21 @@ const TOPE = 12;
 const TOPE_LITERAL = 5;
 
 export async function buscar(entrada: EntradaBusqueda, deps: Dependencias = {}): Promise<RespuestaBusqueda> {
+  const respuesta = await armarBusqueda(entrada, deps);
+  return {
+    ...respuesta,
+    sugerencias: respuesta.error
+      ? []
+      : sugerir({
+          consulta: respuesta.consulta,
+          interpretacion: respuesta.interpretacion,
+          cantidad: respuesta.resultados.length,
+          modo: respuesta.modo,
+        }),
+  };
+}
+
+async function armarBusqueda(entrada: EntradaBusqueda, deps: Dependencias = {}): Promise<RespuestaBusqueda> {
   const inicio = Date.now();
   const fetchImpl = deps.fetchImpl ?? fetch;
   try {
@@ -384,6 +401,7 @@ function respuestaBase(
     comisionResuelta: null,
     literal: { cantidad: 0, consultada: false, topeAlcanzado: false },
     resultados: [],
+    sugerencias: [],
     advertencias: interpretacion.advertencias,
     duracionMs: Date.now() - inicio,
   };
