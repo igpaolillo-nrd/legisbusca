@@ -35,6 +35,7 @@ Debajo de cada resultado está el enlace al expediente en el registro oficial. C
 
 Ejemplos que muestran la diferencia:
 
+- `¿Cuáles son los últimos proyectos ingresados para aplicar en el barrio de Villa Crespo?`
 - `No puedo pagar el alquiler`
 - `Proyecto de ley de transporte de este año`
 - `Declaraciones de Grillo sobre teatro`
@@ -49,13 +50,18 @@ La pieza que siempre está encendida es un intérprete determinístico. No llama
 3. Si hay un número de ley (`ley 6292`) y no es «proyecto de ley», busca la sanción, no la palabra «ley».
 4. Detecta tipo (ley, resolución, declaración), año («este año», «el año pasado» o un año escrito), fechas, estado «en comisión» y si se pide algo sancionado.
 5. Busca un tema en un léxico de lenguaje cotidiano → palabra de sumario. «no puedo pagar el alquiler» queda en `ALQUILER`. La frase larga se descarta a propósito.
-6. Si nombra a una diputada o un diputado, o dice «de Grillo», consulta el autocompletado público de autores y usa el id oficial.
-7. Si nombra una comisión, resuelve su id de ubicación.
-8. Llama al webservice con esos filtros, no con la oración original.
-9. En paralelo, si la frase era larga, repite la búsqueda con el texto crudo y muestra las dos cantidades.
-10. Ordena la muestra. Baja, por ejemplo, «inconsciente colectivo» cuando la consulta era sobre el transporte.
+6. Si nombra un barrio, lo lee como lugar de la Ciudad y lo asocia a su comuna. Villa Crespo queda en la Comuna 15. No lo toma como apellido.
+7. Si dice «últimos» sin una fecha, lo marca como una recencia abierta. «Última semana» sí se traduce a un desde/hasta.
+8. Si nombra a una diputada o un diputado, o dice «de Grillo», consulta el autocompletado público de autores y usa el id oficial.
+9. Si nombra una comisión, resuelve su id de ubicación.
+10. Llama al webservice con esos filtros, no con la oración original.
+11. En paralelo, si la frase era larga, repite la búsqueda con el texto crudo y muestra las dos cantidades.
+12. Si la muestra es amplia, propone hasta tres acotaciones hechas con la pregunta original: la comuna, una calle o la última semana.
+13. Ordena la muestra. Baja, por ejemplo, «inconsciente colectivo» cuando la consulta era sobre el transporte.
 
-Si la consulta es solo «proyecto de ley» o «el año pasado», no dispara una búsqueda enorme: pide un tema, un autor, una comisión o un número.
+Si la consulta es solo «proyecto de ley» o «el año pasado», no dispara una búsqueda enorme: pide un tema, un barrio, un autor, una comisión o un número.
+
+El recorrido técnico, los modelos y qué corre en el navegador o en el servidor están en [docs/para-el-docente.md](docs/para-el-docente.md).
 
 El código está en `src/lib/agente/interpretar.ts` y `src/lib/legislatura/buscar.ts`. Las pruebas de `src/lib/agente/interpretar.test.ts` fijan la fecha en el 26 de noviembre de 2026 para que «este año» sea estable.
 
