@@ -49,24 +49,24 @@
 }
 
 :root {
-  --background: #202124;
-  --foreground: #e8eaed;
-  --card: #303134;
-  --card-foreground: #e8eaed;
-  --popover: #303134;
-  --popover-foreground: #e8eaed;
-  --primary: #e8eaed;
-  --primary-foreground: #202124;
-  --secondary: #303134;
-  --secondary-foreground: #e8eaed;
-  --muted: #303134;
-  --muted-foreground: #9aa0a6;
-  --accent: #3c4043;
-  --accent-foreground: #e8eaed;
+  --background: #070b16;
+  --foreground: #e7eefc;
+  --card: #0d1730;
+  --card-foreground: #e7eefc;
+  --popover: #0d1730;
+  --popover-foreground: #e7eefc;
+  --primary: #67e8f9;
+  --primary-foreground: #042026;
+  --secondary: #13203f;
+  --secondary-foreground: #e7eefc;
+  --muted: #10203a;
+  --muted-foreground: #93a4c7;
+  --accent: #13203f;
+  --accent-foreground: #e7eefc;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: #3c4043;
-  --input: #3c4043;
-  --ring: #8ab4f8;
+  --border: #1e3a5f;
+  --input: #1e3a5f;
+  --ring: #67e8f9;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -84,24 +84,24 @@
 }
 
 .dark {
-  --background: #202124;
-  --foreground: #e8eaed;
-  --card: #303134;
-  --card-foreground: #e8eaed;
-  --popover: #303134;
-  --popover-foreground: #e8eaed;
-  --primary: #e8eaed;
-  --primary-foreground: #202124;
-  --secondary: #303134;
-  --secondary-foreground: #e8eaed;
-  --muted: #303134;
-  --muted-foreground: #9aa0a6;
-  --accent: #3c4043;
-  --accent-foreground: #e8eaed;
+  --background: #070b16;
+  --foreground: #e7eefc;
+  --card: #0d1730;
+  --card-foreground: #e7eefc;
+  --popover: #0d1730;
+  --popover-foreground: #e7eefc;
+  --primary: #67e8f9;
+  --primary-foreground: #042026;
+  --secondary: #13203f;
+  --secondary-foreground: #e7eefc;
+  --muted: #10203a;
+  --muted-foreground: #93a4c7;
+  --accent: #13203f;
+  --accent-foreground: #e7eefc;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: #5f6368;
-  --input: #5f6368;
-  --ring: #8ab4f8;
+  --border: #1e3a5f;
+  --input: #1e3a5f;
+  --ring: #67e8f9;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -131,15 +131,15 @@
 }
 
 ::selection {
-  background: #8ab4f8;
-  color: #202124;
+  background: #67e8f9;
+  color: #042026;
 }
 
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus {
-  -webkit-text-fill-color: #e8eaed;
-  caret-color: #e8eaed;
+  -webkit-text-fill-color: #e7eefc;
+  caret-color: #e7eefc;
   transition: background-color 9999s ease-out;
 }
 

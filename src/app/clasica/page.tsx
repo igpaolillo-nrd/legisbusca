@@ -12,10 +12,10 @@ export const metadata: Metadata = {
 
 export default function ClasicaPage() {
   return (
-    <div className="flex min-h-dvh flex-col bg-[#202124] text-[#e8eaed]">
+    <div className="flex min-h-dvh flex-col bg-[#070b16] text-[#e7eefc]">
       <header className="flex items-center justify-between px-4 py-4">
         <Marca chica />
-        <Link href="/" className="text-sm text-[#8ab4f8] hover:underline">
+        <Link href="/" className="text-sm text-[#67e8f9] hover:underline">
           Volver al agente
         </Link>
       </header>

@@ -6,8 +6,8 @@ export function Marca({ chica = false }: { chica?: boolean }) {
       href="/"
       className={
         chica
-          ? "text-2xl font-medium tracking-tight text-white"
-          : "text-[3.25rem] leading-none font-medium tracking-[-0.045em] text-white sm:text-[5.25rem]"
+          ? "text-xl font-medium tracking-tight text-white"
+          : "text-3xl leading-none font-medium tracking-tight text-white"
       }
     >
       LegisBusca
