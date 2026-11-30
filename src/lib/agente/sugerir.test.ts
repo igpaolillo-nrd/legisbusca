@@ -43,6 +43,17 @@ describe("sugerencias cuando la consulta es amplia", () => {
     ).toBe(false);
   });
 
+  it("acota San Lorenzo por el club, el pasaje o la obra cuando hay muchas coincidencias", () => {
+    const consulta = "qué proyectos hay de san lorenzo?";
+    const lectura = interpretar(consulta, AHORA);
+    const ideas = sugerir({ consulta, interpretacion: lectura, cantidad: 12, modo: "agente" });
+    expect(ideas.map((idea) => idea.id)).toEqual(["club", "calle", "obra"]);
+    expect(ideas[0]?.pregunta).toBe("¿Te referís al club San Lorenzo?");
+    expect(ideas[1]?.pregunta).toBe("¿Buscás una calle o el pasaje San Lorenzo?");
+    expect(ideas[2]?.pregunta).toBe("¿Querés la obra del estadio?");
+    expect(sugerir({ consulta, interpretacion: lectura, cantidad: 3, modo: "agente" })).toEqual([]);
+  });
+
   it("acota una muestra larga sin lugar: semana, año y tipo", () => {
     const lectura = interpretar("No puedo pagar el alquiler", AHORA);
     const ideas = sugerir({
