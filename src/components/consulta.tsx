@@ -229,10 +229,8 @@ export function Consulta({ consultaInicial }: { consultaInicial: string }) {
 
   return (
     <div className="relative flex min-h-dvh flex-col text-[#e7eefc]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(56,189,248,0.08),transparent_32%),linear-gradient(#070b16,#070b16)]" />
-      <div className="pointer-events-none absolute inset-0 opacity-50 [background-image:radial-gradient(#1e3a5f_1px,transparent_1px)] [background-size:22px_22px]" />
       <div className="relative flex min-h-dvh flex-col">
-      <header className="border-b border-[#16304f] px-4 py-3">
+      <header className="border-b border-[#16304f]/80 bg-[#070b16]/45 px-4 py-3 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
