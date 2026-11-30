@@ -18,7 +18,7 @@ const CANALES = [
 
 export default function AtencionPage() {
   return (
-    <div className="flex min-h-dvh flex-col bg-[#070b16] text-[#e7eefc]">
+    <div className="flex min-h-dvh flex-col text-[#e7eefc]">
       <header className="flex items-center justify-between px-4 py-4">
         <Marca chica />
         <Link href="/" className="text-sm text-[#67e8f9] hover:underline">
