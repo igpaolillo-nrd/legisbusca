@@ -109,19 +109,21 @@ La Web Speech API usa el reconocedor y la síntesis que trae el navegador o el s
 
 ### 6.4 Gemini: modelo cerrado, API, opcional
 
-Si existe `GEMINI_API_KEY`, el servidor puede llamar a la API de Gemini (`GEMINI_MODEL`, por defecto `gemini-2.0-flash`). Es un modelo cerrado: los pesos no están en este repositorio y la inferencia ocurre en la infraestructura de Google.
+Si existe `GEMINI_API_KEY`, el servidor llama a la API de Gemini (`GEMINI_MODEL`, por defecto `gemini-2.0-flash`) en un ciclo de hasta tres rondas. Es un modelo cerrado: los pesos no están en este repositorio y la inferencia ocurre en la infraestructura de Google.
 
-Ese llamado tiene un contrato chico. Solo puede corregir filtros (`termino` de 1 a 4 palabras, tipo, año, autor, comisión). Si devuelve la oración completa, se descarta. La frase «Cómo lo entendí» se vuelve a armar desde los filtros, no desde el texto del modelo. La temperatura va en 0 y la respuesta se pide en JSON.
+El modelo no redacta la respuesta. Elige una herramienta por vez: `interpretar`, `resolver_autor`, `resolver_comision`, `buscar_en_registro`, `buscar_por_numero` o `buscar_por_ley`. El modo de llamada es `ANY`, la temperatura va en 0 y el servidor corta el ciclo cuando una búsqueda ya respondió. La frase «Cómo lo entendí» se vuelve a armar desde lo que devolvieron las herramientas.
 
-Sin la clave, la demo no llama a ninguna API de lenguaje. La portada, la voz, el OCR y la búsqueda dirigida siguen igual.
+Antes de tocar el registro, el servidor rechaza un sumario que sea la oración completa o que tenga más de cuatro palabras. Esa llamada queda en la traza como supervisión rechazada y el modelo puede corregirla dentro de las tres rondas. Una llamada válida pero equivocada sí se ejecuta y se muestra. Si el modelo no llega a una búsqueda, sigue el recorrido fijo del intérprete y la pantalla lo dice.
 
-Hay un segundo uso, también opcional y confirmado por la persona: si el OCR no leyó texto, Gemini puede mirar la imagen y proponer una consulta. La imagen viaja en esa petición y no se persiste.
+Sin la clave, la demo no llama a ninguna API de lenguaje. La pantalla dice que la selección de herramientas no corrió. La portada, la voz, el OCR y la búsqueda dirigida siguen con el intérprete.
+
+Hay un segundo uso, también opcional y confirmado por la persona: si el OCR no leyó texto, Gemini puede mirar la imagen y proponer una consulta. La imagen viaja en esa petición y no se persiste. No es una herramienta del ciclo de búsqueda.
 
 ### 6.5 Qué no usa este prototipo
 
-No usa embeddings, búsqueda vectorial, RAG, LangChain ni un agente que decida solo qué herramienta llamar. Esas piezas sirven cuando el corpus está partido en pasajes y la respuesta se arma citándolos. Acá el corpus útil es el sumario, y el contrato del registro es un filtro.
+No usa embeddings, búsqueda vectorial, RAG ni LangChain. Esas piezas sirven cuando el corpus está partido en pasajes y la respuesta se arma citándolos. Acá el corpus útil es el sumario, y el contrato del registro es un filtro.
 
-Para una versión interna de la Legislatura, el mismo diseño se apoyaría en un modelo con herramientas tipadas (el intérprete sería una herramienta, no un prompt suelto), detrás de un enrutador como AI Gateway. El modelo puede ser cerrado (Gemini u otro contratado) o abierto servido por un tercero (por ejemplo Groq) o alojado por la propia administración si el texto no puede salir de ese perímetro. Esa capa está descripta y no está montada.
+El ciclo de herramientas está montado sobre la API de Gemini. No está montado un enrutador como AI Gateway, ni un modelo abierto alojado por la administración. Para una versión interna, el mismo contrato de herramientas podría apuntar a un modelo cerrado contratado o a uno abierto servido dentro del perímetro, si el texto no puede salir.
 
 ## 7. Contrato de la consulta técnica
 
@@ -170,8 +172,8 @@ No pide clave. El campo `TieneSancion` del JSON a menudo viene vacío; cuando el
 
 ## 10. Qué exigiría una versión de uso interno, y por qué no está
 
-1. **Agente con herramientas.** El modelo elige una herramienta tipada (`interpretar`, `buscar_expediente`, `resolver_autor`, `leer_imagen`). No busca por su cuenta. El intérprete actual sería esa herramienta.
-2. **Modelo.** Cerrado por API, o abierto servido aparte, o alojado por la administración. La demo no lo necesita para cumplir el recorrido.
+1. **Enrutador y perímetro.** El ciclo de herramientas ya corre contra Gemini cuando hay clave. Falta un enrutador como AI Gateway y la opción de servir un modelo abierto dentro de la administración. La lectura de imágenes no es una herramienta de ese ciclo: sigue siendo un pedido aparte, confirmado por la persona.
+2. **Modelo sin clave.** Sin `GEMINI_API_KEY` el recorrido fijo del intérprete cumple la búsqueda. La selección del modelo no se simula.
 3. **Índice propio.** El `LIKE` del sumario confunde homónimos («colectivo» dentro de «inconsciente colectivo», «locación» dentro de «colocación»). El paso siguiente es copiar los sumarios públicos a Postgres con búsqueda de texto completo. Embeddings solo si eso no alcanza.
 4. **OCR por lotes.** El del navegador alcanza para una carátula. Un worker haría falta para PDF del expediente digital, que el webservice no siempre expone.
 5. **Observabilidad.** Registrar el filtro elegido y si la persona abrió el expediente oficial. No registrar audio ni imagen.

@@ -46,6 +46,37 @@ export function PanelTraduccion({ respuesta }: { respuesta: RespuestaBusqueda })
         </li>
       </ol>
 
+      {respuesta.seleccion === "no-disponible" ? (
+        <p className="mt-4 text-xs leading-5 text-[#93a4c7]">
+          La selección de herramientas no corrió: no hay clave de modelo. Resolvió el intérprete, con el recorrido fijo.
+        </p>
+      ) : null}
+
+      {respuesta.pasos.length > 0 ? (
+        <div className="mt-4">
+          <p className="font-mono text-[11px] tracking-[0.18em] text-[#67e8f9] uppercase">Qué eligió el agente</p>
+          <ol className="mt-2 space-y-2">
+            {respuesta.pasos.map((paso, indice) => (
+              <li key={`${paso.herramienta}-${indice}`} className="text-xs leading-5 text-[#dbe7ff]">
+                <span className="font-mono text-[#9ee7ff]">{paso.herramienta}</span>
+                {Object.keys(paso.argumentos).length > 0 ? (
+                  <span className="font-mono text-[#7f93b5]">
+                    {" "}
+                    {Object.entries(paso.argumentos)
+                      .map(([clave, valor]) => `${clave}=${valor}`)
+                      .join(" ")}
+                  </span>
+                ) : null}
+                <span className="mt-0.5 block text-[#93a4c7]">{paso.resultado}</span>
+                <span className="font-mono text-[10px] tracking-wide text-[#d8b4fe] uppercase">
+                  {etiquetaSupervision(paso.supervision)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+
       {advertencias.length > 0 ? (
         <ul className="mt-4 space-y-1 text-xs leading-5 text-[#c9d6ee]">
           {advertencias.map((nota) => (
@@ -56,7 +87,7 @@ export function PanelTraduccion({ respuesta }: { respuesta: RespuestaBusqueda })
 
       <div className="mt-4 flex items-center justify-between gap-2">
         <p className="font-mono text-[10px] tracking-wide text-[#7f93b5] uppercase">
-          {etiquetaFuente(fuente)} · {(duracionMs / 1000).toFixed(1)} s
+          {etiquetaFuente(fuente, respuesta.seleccion)} · {(duracionMs / 1000).toFixed(1)} s
         </p>
         <Button
           type="button"
@@ -235,11 +266,18 @@ function recortar(texto: string, largo: number): string {
   return `${limpio.slice(0, largo - 1)}…`;
 }
 
-function etiquetaFuente(fuente: RespuestaBusqueda["fuente"]): string {
-  if (fuente === "modelo") return "Intérprete + modelo";
+function etiquetaFuente(fuente: RespuestaBusqueda["fuente"], seleccion: RespuestaBusqueda["seleccion"]): string {
+  if (seleccion === "modelo") return "Agente";
+  if (seleccion === "no-disponible") return "Intérprete, recorrido fijo";
   if (fuente === "literal") return "Modo literal";
   if (fuente === "clasica") return "Versión clásica";
   return "Intérprete";
+}
+
+function etiquetaSupervision(supervision: RespuestaBusqueda["pasos"][number]["supervision"]): string {
+  if (supervision === "rechazada") return "Supervisión rechazada";
+  if (supervision === "humana") return "Supervisión humana";
+  return "Supervisión automática";
 }
 
 function hablar(texto: string) {

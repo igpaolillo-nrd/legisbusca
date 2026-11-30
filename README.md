@@ -43,7 +43,9 @@ Ejemplos que muestran la diferencia:
 
 ## Qué hace el agente
 
-La pieza que siempre está encendida es un intérprete determinístico. No llama a un modelo para poder funcionar.
+Si hay `GEMINI_API_KEY`, un ciclo de hasta tres rondas le pide a Gemini que elija una herramienta por vez: interpretar la frase, resolver un autor o una comisión, y buscar por sumario, por número o por ley. El servidor rechaza la oración completa antes de que llegue al registro. La explicación y la traza salen de lo que devolvieron las herramientas, no de un texto libre del modelo. Las tres acotaciones (comuna, calle, última semana) las confirma la persona.
+
+Sin la clave, esa selección no corre. La pantalla lo dice y resuelve el intérprete determinístico, que no llama a un modelo:
 
 1. Normaliza la consulta (minúsculas, sin acentos).
 2. Si hay un expediente (`3509-D-2026` o «expediente 3509 de 2026»), lo busca por número y año.
@@ -63,13 +65,13 @@ Si la consulta es solo «proyecto de ley» o «el año pasado», no dispara una 
 
 El recorrido técnico, los modelos y qué corre en el navegador o en el servidor están en [docs/para-el-docente.md](docs/para-el-docente.md).
 
-El código está en `src/lib/agente/interpretar.ts` y `src/lib/legislatura/buscar.ts`. Las pruebas de `src/lib/agente/interpretar.test.ts` fijan la fecha en el 26 de noviembre de 2026 para que «este año» sea estable.
+El ciclo está en `src/lib/agente/ciclo.ts`. El intérprete está en `src/lib/agente/interpretar.ts` y el armado de la búsqueda en `src/lib/legislatura/buscar.ts`. Las pruebas fijan la fecha en el 26 de noviembre de 2026 para que «este año» sea estable. La entrega del trabajo práctico está en [docs/entrega-tp.md](docs/entrega-tp.md).
 
 ### Voz e imagen
 
 | Entrada | Dónde corre | Qué necesita |
 | --- | --- | --- |
-| Teclado | Servidor, intérprete | Nada |
+| Teclado | Servidor. Con clave, el modelo elige las herramientas. Sin clave, el intérprete | `GEMINI_API_KEY` solo para la selección |
 | Voz | Navegador, Web Speech API, `es-AR` | Un navegador que la exponga y permiso de micrófono |
 | Imagen con texto | Navegador, [Tesseract.js](https://github.com/naptha/tesseract.js) con el modelo `spa` | La primera vez descarga el modelo de idioma |
 | Imagen sin texto | Opcional, API de Gemini | `GEMINI_API_KEY` |
@@ -105,7 +107,8 @@ navegador
         |
         v
 Next.js en Vercel
-  intérprete legislativo  ----opcional---->  Gemini, nivel gratuito
+  ciclo de herramientas ----con clave---->  Gemini, nivel gratuito
+  intérprete fijo       ----sin clave---->  no llama a un modelo
         |
         v
 webservice público de parlamentaria.legislatura.gob.ar
@@ -120,18 +123,17 @@ Recursos gratuitos que alcanzan para la demo:
 - el webservice público de la Legislatura;
 - la API de Gemini en su nivel gratuito, solo si alguien carga `GEMINI_API_KEY`.
 
-Sin esa clave, la portada, la voz, el OCR y la búsqueda dirigida funcionan igual. El modelo, cuando está, solo puede corregir filtros (palabra, tipo, año, autor, comisión). No redacta la explicación: el texto «Cómo lo entendí» se arma de nuevo a partir de los filtros, para que se pueda auditar. Si devuelve la oración completa, se descarta.
+Sin esa clave, la portada, la voz, el OCR y la búsqueda dirigida funcionan igual, y la pantalla avisa que la selección no corrió. Con la clave, el modelo elige las herramientas y no redacta la explicación: el texto se arma de nuevo a partir de los filtros, para que se pueda auditar. Si propone la oración completa como sumario, esa llamada se rechaza.
 
 ### Lo que esta demo no monta
 
-Para un uso interno de la Legislatura, la misma idea se apoyaría en otra infraestructura. No está aplicada acá; el prototipo muestra el recorrido con piezas gratuitas.
+Para un uso interno de la Legislatura, la misma idea se apoyaría en otra infraestructura. El ciclo de herramientas ya está; estas piezas no.
 
-1. **Agente con herramientas.** Vercel AI SDK, con un modelo detrás de [AI Gateway](https://vercel.com/docs/ai-gateway). El modelo no buscaría por su cuenta: llamaría herramientas tipadas (`interpretar`, `buscar_expediente`, `resolver_autor`, `resolver_comision`, `leer_imagen`). El intérprete actual sería la herramienta, no un prompt suelto. Así la salida sigue siendo un filtro comprobable.
-2. **Modelo.** En el nivel gratuito, Gemini Flash o un modelo abierto servido por Groq. En un entorno de la Legislatura, un modelo contratado o alojado por la propia administración, con los datos que no deban salir de ese perímetro.
-3. **Índice propio.** El `LIKE` del sumario alcanza para la demo y falla con homónimos («colectivo», «locación» dentro de «colocación»). El paso siguiente es copiar los sumarios públicos a Postgres y sumar búsqueda de texto completo; embeddings solo si ese índice sigue sin alcanzar. No hace falta un vector store para traducir «no puedo pagar el alquiler».
-4. **OCR y visión.** En el navegador alcanza para una carátula. Un worker (cola de Vercel o un proceso aparte) haría falta para lotes de PDF del expediente digital, que hoy el webservice no siempre expone.
-5. **Observabilidad.** Registrar los filtros elegidos y si la persona abrió el expediente oficial. No registrar el audio ni la imagen. Con eso se puede medir si el léxico traduce bien, que es la evaluación que le importa a este trabajo.
-6. **Identidad y trámites.** Quedan en la Oficina de Atención Ciudadana. Este prototipo no inicia expedientes ni guarda mensajes.
+1. **Enrutador.** Un modelo detrás de [AI Gateway](https://vercel.com/docs/ai-gateway), o un modelo abierto alojado por la administración cuando el texto no pueda salir. Hoy la llamada, si hay clave, va directo a Gemini en el nivel gratuito.
+2. **Índice propio.** El `LIKE` del sumario alcanza para la demo y falla con homónimos («colectivo», «locación» dentro de «colocación»). El paso siguiente es copiar los sumarios públicos a Postgres y sumar búsqueda de texto completo; embeddings solo si ese índice sigue sin alcanzar. No hace falta un vector store para traducir «no puedo pagar el alquiler».
+3. **OCR y visión.** En el navegador alcanza para una carátula. La lectura de una imagen no es una herramienta del ciclo: es un pedido aparte y hay que confirmarlo. Un worker haría falta para lotes de PDF del expediente digital, que hoy el webservice no siempre expone.
+4. **Observabilidad.** Registrar los filtros elegidos y si la persona abrió el expediente oficial. No registrar el audio ni la imagen. Con eso se puede medir si el léxico traduce bien, que es la evaluación que le importa a este trabajo.
+5. **Identidad y trámites.** Quedan en la Oficina de Atención Ciudadana. Este prototipo no inicia expedientes ni guarda mensajes.
 
 ## Cómo correrlo
 
