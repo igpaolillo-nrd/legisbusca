@@ -1,3 +1,4 @@
+import { correrCiclo, decidirConGemini, type ElegirHerramienta, type PasoAgente } from "@/lib/agente/ciclo";
 import { interpretar, literalizar, type Interpretacion } from "@/lib/agente/interpretar";
 import { aplicarRefinamiento, refinarConModelo, type Refinamiento } from "@/lib/agente/modelo";
 import { normalizar } from "@/lib/agente/normalizar";
@@ -37,6 +38,8 @@ export type RespuestaBusqueda = {
   literal: { cantidad: number; consultada: boolean; topeAlcanzado: boolean };
   resultados: Expediente[];
   sugerencias: Sugerencia[];
+  pasos: PasoAgente[];
+  seleccion: "modelo" | "fija" | "no-disponible";
   advertencias: string[];
   error?: string;
   duracionMs: number;
@@ -46,6 +49,7 @@ export type Dependencias = {
   fetchImpl?: FetchLike;
   ahora?: Date;
   refinar?: (interpretacion: Interpretacion) => Promise<Refinamiento | null>;
+  elegirHerramienta?: ElegirHerramienta;
 };
 
 const TOPE = 12;
@@ -53,17 +57,24 @@ const TOPE_LITERAL = 5;
 
 export async function buscar(entrada: EntradaBusqueda, deps: Dependencias = {}): Promise<RespuestaBusqueda> {
   const respuesta = await armarBusqueda(entrada, deps);
-  return {
-    ...respuesta,
-    sugerencias: respuesta.error
-      ? []
-      : sugerir({
-          consulta: respuesta.consulta,
-          interpretacion: respuesta.interpretacion,
-          cantidad: respuesta.resultados.length,
-          modo: respuesta.modo,
-        }),
-  };
+  const sugerencias = respuesta.error
+    ? []
+    : sugerir({
+        consulta: respuesta.consulta,
+        interpretacion: respuesta.interpretacion,
+        cantidad: respuesta.resultados.length,
+        modo: respuesta.modo,
+      });
+  const pasos = [...respuesta.pasos];
+  if (sugerencias.length > 0 && respuesta.modo === "agente") {
+    pasos.push({
+      herramienta: "acotar",
+      argumentos: {},
+      resultado: "La persona elige si precisa la comuna, una calle o la fecha. El agente no lo hace solo.",
+      supervision: "humana",
+    });
+  }
+  return { ...respuesta, sugerencias, pasos };
 }
 
 async function armarBusqueda(entrada: EntradaBusqueda, deps: Dependencias = {}): Promise<RespuestaBusqueda> {
@@ -75,56 +86,16 @@ async function armarBusqueda(entrada: EntradaBusqueda, deps: Dependencias = {}):
     }
 
     const consulta = entrada.consulta.replace(/\s+/g, " ").trim().slice(0, 500);
-    let interpretacion = interpretar(consulta, deps.ahora);
-    let fuente: RespuestaBusqueda["fuente"] = "interprete";
-
-    if (entrada.modo === "literal") {
-      interpretacion = literalizar(interpretacion, consulta);
-      fuente = "literal";
-    } else if (interpretacion.modo !== "expediente" && interpretacion.modo !== "ley") {
-      const refinar = deps.refinar ?? (process.env.GEMINI_API_KEY ? refinarConModelo : null);
-      if (refinar) {
-        const refinado = await refinar(interpretacion);
-        if (refinado) {
-          const ajustada = aplicarRefinamiento(interpretacion, refinado);
-          if (ajustada) {
-            interpretacion = ajustada;
-            fuente = "modelo";
-          }
-        }
+    if (entrada.modo === "agente") {
+      const elegir =
+        deps.elegirHerramienta ??
+        (process.env.GEMINI_API_KEY && !process.env.VITEST ? decidirConGemini : null);
+      if (elegir) {
+        return await buscarConAgente(consulta, fetchImpl, deps, elegir, inicio);
       }
     }
 
-    if (interpretacion.modo === "vacia") {
-      return respuestaBase(consulta, entrada.modo, interpretacion, fuente, inicio);
-    }
-
-    if (interpretacion.modo === "expediente" && interpretacion.expediente) {
-      const resultados = await buscarPorNumero(
-        interpretacion.expediente.numero,
-        interpretacion.expediente.anio,
-        fetchImpl,
-      );
-      return {
-        ...respuestaBase(consulta, entrada.modo, interpretacion, fuente, inicio),
-        resultados,
-      };
-    }
-
-    if (interpretacion.modo === "ley" && interpretacion.leyNumero) {
-      const resultados = await buscarPorLey(interpretacion.leyNumero, fetchImpl);
-      return {
-        ...respuestaBase(consulta, entrada.modo, interpretacion, fuente, inicio),
-        resultados,
-      };
-    }
-
-    const dirigida = await ejecutarDirigida(interpretacion, fetchImpl);
-    return {
-      ...respuestaBase(consulta, entrada.modo, interpretacion, fuente, inicio),
-      ...dirigida,
-      advertencias: unicas([...interpretacion.advertencias, ...dirigida.advertencias]),
-    };
+    return await recorridoFijo(consulta, entrada.modo, fetchImpl, deps, inicio, false);
   } catch (error) {
     const mensaje = error instanceof ErrorRegistro
       ? error.message
@@ -402,8 +373,136 @@ function respuestaBase(
     literal: { cantidad: 0, consultada: false, topeAlcanzado: false },
     resultados: [],
     sugerencias: [],
+    pasos: [],
+    seleccion: modo === "agente" ? "no-disponible" : "fija",
     advertencias: interpretacion.advertencias,
     duracionMs: Date.now() - inicio,
+  };
+}
+
+async function buscarConAgente(
+  consulta: string,
+  fetchImpl: FetchLike,
+  deps: Dependencias,
+  elegir: ElegirHerramienta,
+  inicio: number,
+): Promise<RespuestaBusqueda> {
+  const ciclo = await correrCiclo(consulta, elegir, {
+    interpretar: (texto) => interpretar(texto, deps.ahora),
+    resolverAutor: (texto) => resolver(texto, "GetAutoresInternos", fetchImpl),
+    resolverComision: (texto) => resolver(texto, "GetUbicaciones", fetchImpl),
+    buscarRegistro: (filtro) => buscarAvanzada({ ...filtro, limite: TOPE }, fetchImpl),
+    buscarNumero: (numero, anio) => buscarPorNumero(numero, anio, fetchImpl),
+    buscarLey: (numero) => buscarPorLey(numero, fetchImpl),
+    compararLiteral: async (texto) => {
+      const lista = await buscarAvanzada(
+        { sumario: texto.replace(/\s+/g, " ").trim().slice(0, 80), limite: TOPE_LITERAL },
+        fetchImpl,
+      );
+      return { cantidad: lista.length, tope: lista.length >= TOPE_LITERAL };
+    },
+    ordenar,
+  });
+
+  if (!ciclo.busquedaHecha) {
+    const fija = await recorridoFijo(consulta, "agente", fetchImpl, deps, inicio, true);
+    return {
+      ...fija,
+      pasos: [
+        ...ciclo.pasos,
+        {
+          herramienta: "interprete",
+          argumentos: {},
+          resultado: "El modelo no dejó una búsqueda válida. Seguí con el recorrido fijo del intérprete.",
+          supervision: "automatica",
+        },
+      ],
+      seleccion: "fija",
+      advertencias: unicas([
+        ...fija.advertencias,
+        "La selección del modelo no llegó a una búsqueda válida. Resolvió el intérprete.",
+      ]),
+    };
+  }
+
+  return {
+    ...respuestaBase(consulta, "agente", ciclo.interpretacion, "modelo", inicio),
+    autorResuelto: ciclo.autorResuelto,
+    comisionResuelta: ciclo.comisionResuelta,
+    literal: ciclo.literal,
+    resultados: ciclo.resultados,
+    pasos: ciclo.pasos,
+    seleccion: "modelo",
+    advertencias: ciclo.advertencias,
+  };
+}
+
+async function recorridoFijo(
+  consulta: string,
+  modo: "agente" | "literal",
+  fetchImpl: FetchLike,
+  deps: Dependencias,
+  inicio: number,
+  saltarModelo: boolean,
+): Promise<RespuestaBusqueda> {
+  let interpretacion = interpretar(consulta, deps.ahora);
+  let fuente: RespuestaBusqueda["fuente"] = "interprete";
+  if (modo === "literal") {
+    interpretacion = literalizar(interpretacion, consulta);
+    fuente = "literal";
+  } else if (!saltarModelo && interpretacion.modo !== "expediente" && interpretacion.modo !== "ley") {
+    const refinar = deps.refinar ?? (process.env.GEMINI_API_KEY ? refinarConModelo : null);
+    if (refinar) {
+      const refinado = await refinar(interpretacion);
+      if (refinado) {
+        const ajustada = aplicarRefinamiento(interpretacion, refinado);
+        if (ajustada) {
+          interpretacion = ajustada;
+          fuente = "modelo";
+        }
+      }
+    }
+  }
+  return cerrarRecorrido(consulta, modo, interpretacion, fuente, fetchImpl, inicio);
+}
+
+async function cerrarRecorrido(
+  consulta: string,
+  modo: "agente" | "literal",
+  interpretacion: Interpretacion,
+  fuente: RespuestaBusqueda["fuente"],
+  fetchImpl: FetchLike,
+  inicio: number,
+): Promise<RespuestaBusqueda> {
+  if (interpretacion.modo === "vacia") {
+    return respuestaBase(consulta, modo, interpretacion, fuente, inicio);
+  }
+
+  if (interpretacion.modo === "expediente" && interpretacion.expediente) {
+    const resultados = await buscarPorNumero(
+      interpretacion.expediente.numero,
+      interpretacion.expediente.anio,
+      fetchImpl,
+    );
+    return {
+      ...respuestaBase(consulta, modo, interpretacion, fuente, inicio),
+      resultados,
+    };
+  }
+
+  if (interpretacion.modo === "ley" && interpretacion.leyNumero) {
+    const resultados = await buscarPorLey(interpretacion.leyNumero, fetchImpl);
+    return {
+      ...respuestaBase(consulta, modo, interpretacion, fuente, inicio),
+      resultados,
+    };
+  }
+
+  const dirigida = await ejecutarDirigida(interpretacion, fetchImpl);
+  return {
+    ...respuestaBase(consulta, modo, interpretacion, fuente, inicio),
+    ...dirigida,
+    advertencias: unicas([...interpretacion.advertencias, ...dirigida.advertencias]),
   };
 }
 

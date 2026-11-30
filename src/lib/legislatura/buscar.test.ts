@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ElegirHerramienta } from "@/lib/agente/ciclo";
 import { buscar, elegir, puntaje } from "./buscar";
 import type { Expediente } from "./tipos";
 import type { FetchLike } from "./cliente";
@@ -50,6 +51,8 @@ describe("búsqueda dirigida", () => {
     expect(respuesta.resultados[0]?.numero).toBe("3510-D-2026");
     expect(respuesta.literal.consultada).toBe(true);
     expect(respuesta.literal.cantidad).toBe(0);
+    expect(respuesta.seleccion).toBe("no-disponible");
+    expect(respuesta.pasos).toEqual([]);
     expect(urls.some((url) => url.includes("Sumario=ALQUILER") && !url.toLowerCase().includes("pagar"))).toBe(true);
     expect(urls.some((url) => url.toLowerCase().includes("pagar"))).toBe(true);
   });
@@ -117,6 +120,195 @@ describe("búsqueda dirigida", () => {
     );
     expect(respuesta.error).toContain("registro público");
     expect(respuesta.resultados).toEqual([]);
+  });
+});
+
+describe("agente que elige herramientas", () => {
+  function guion(pasos: Array<{ nombre: string; argumentos?: Record<string, string> }>): ElegirHerramienta {
+    let indice = 0;
+    return async () => {
+      const paso = pasos[indice];
+      indice += 1;
+      if (!paso) return { tipo: "fin", motivo: "listo" };
+      return { tipo: "herramienta", llamada: { nombre: paso.nombre, argumentos: paso.argumentos ?? {} } };
+    };
+  }
+
+  it("busca ALQUILER recién después de interpretar", async () => {
+    const urls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes("Sumario=ALQUILER")) return json([expediente()]);
+      return json([]);
+    };
+
+    const respuesta = await buscar(
+      { modo: "agente", consulta: "No puedo pagar el alquiler" },
+      {
+        fetchImpl,
+        ahora: AHORA,
+        elegirHerramienta: guion([
+          { nombre: "interpretar" },
+          { nombre: "buscar_en_registro", argumentos: { sumario: "ALQUILER" } },
+        ]),
+      },
+    );
+
+    expect(respuesta.seleccion).toBe("modelo");
+    expect(respuesta.fuente).toBe("modelo");
+    expect(respuesta.interpretacion.termino).toBe("ALQUILER");
+    expect(respuesta.resultados).toHaveLength(1);
+    expect(respuesta.pasos.map((paso) => paso.herramienta)).toEqual(["interpretar", "buscar_en_registro"]);
+    expect(urls.some((url) => url.includes("Sumario=ALQUILER"))).toBe(true);
+    expect(urls.some((url) => url.toLowerCase().includes("pagar"))).toBe(true);
+  });
+
+  it("no manda la oración rechazada al registro y reintenta con el término corto", async () => {
+    const sumarios: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      const sumario = new URL(url).searchParams.get("Sumario");
+      if (sumario) sumarios.push(sumario);
+      return json([]);
+    };
+
+    const respuesta = await buscar(
+      { modo: "agente", consulta: "No puedo pagar el alquiler" },
+      {
+        fetchImpl,
+        ahora: AHORA,
+        elegirHerramienta: guion([
+          { nombre: "buscar_en_registro", argumentos: { sumario: "No puedo pagar el alquiler" } },
+          { nombre: "interpretar" },
+          { nombre: "buscar_en_registro", argumentos: { sumario: "ALQUILER" } },
+        ]),
+      },
+    );
+
+    expect(respuesta.pasos[0]?.supervision).toBe("rechazada");
+    expect(sumarios.filter((sumario) => sumario.toUpperCase() === "ALQUILER")).toHaveLength(1);
+    expect(sumarios.filter((sumario) => sumario.toLowerCase().includes("pagar"))).toHaveLength(1);
+    expect(respuesta.seleccion).toBe("modelo");
+  });
+
+  it("resuelve el autor y usa el id que devolvió la herramienta", async () => {
+    const urls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes("GetAutoresInternos")) {
+        return new Response(
+          `<ArrayOfString><string>{"First":"GRILLO, ALEJANDRO OMAR","Second":"67243"}</string></ArrayOfString>`,
+          { status: 200, headers: { "content-type": "text/xml" } },
+        );
+      }
+      return json([expediente({ autor_des: "GRILLO, ALEJANDRO OMAR", sumario: "TEATRO" })]);
+    };
+
+    const respuesta = await buscar(
+      { modo: "agente", consulta: "declaraciones de Grillo sobre teatro" },
+      {
+        fetchImpl,
+        ahora: AHORA,
+        elegirHerramienta: guion([
+          { nombre: "interpretar" },
+          { nombre: "resolver_autor", argumentos: { texto: "Grillo" } },
+          { nombre: "buscar_en_registro", argumentos: { sumario: "TEATRO", tipoId: "3", autorId: "67243" } },
+        ]),
+      },
+    );
+
+    expect(respuesta.autorResuelto).toEqual({ id: "67243", nombre: "GRILLO, ALEJANDRO OMAR" });
+    expect(urls.some((url) => url.includes("IdAutoresInternos=67243") && url.includes("Sumario=TEATRO") && url.includes("IdProyectoTipo=3"))).toBe(true);
+    expect(respuesta.pasos.map((paso) => paso.supervision)).toEqual(["automatica", "automatica", "automatica"]);
+  });
+
+  it("busca 3509-D-2026 por número y no abre la búsqueda avanzada", async () => {
+    const urls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      urls.push(String(input));
+      return new Response(
+        `<ArrayOfExpedienteAvanzado><expedienteAvanzado><id_expediente>99</id_expediente><nro_de_expediente>3509-D-2026</nro_de_expediente><sumario>ALQUILERES</sumario><autor_des>X</autor_des><tipo_proyecto_des>LEY</tipo_proyecto_des></expedienteAvanzado></ArrayOfExpedienteAvanzado>`,
+        { status: 200, headers: { "content-type": "text/xml" } },
+      );
+    };
+
+    const respuesta = await buscar(
+      { modo: "agente", consulta: "3509-D-2026" },
+      {
+        fetchImpl,
+        ahora: AHORA,
+        elegirHerramienta: guion([
+          { nombre: "interpretar" },
+          { nombre: "buscar_por_numero", argumentos: { numero: "3509", anio: "2026" } },
+        ]),
+      },
+    );
+
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain("GetExpedienteByNroyAnio");
+    expect(respuesta.resultados[0]?.urlOficial).toContain("expediente.aspx?id=99");
+    expect(respuesta.seleccion).toBe("modelo");
+  });
+
+  it("informa cero resultados cuando el dato no está en el registro", async () => {
+    const fetchImpl: FetchLike = async () => json([]);
+    const respuesta = await buscar(
+      { modo: "agente", consulta: "expedientes sobre el planeta Marte" },
+      {
+        fetchImpl,
+        ahora: AHORA,
+        elegirHerramienta: guion([
+          { nombre: "interpretar" },
+          { nombre: "buscar_en_registro", argumentos: { sumario: "MARTE" } },
+        ]),
+      },
+    );
+
+    expect(respuesta.resultados).toEqual([]);
+    expect(respuesta.error).toBeUndefined();
+    expect(respuesta.seleccion).toBe("modelo");
+    expect(respuesta.interpretacion.termino).toBe("MARTE");
+  });
+
+  it("vuelve al recorrido fijo si el modelo no llega a buscar", async () => {
+    const urls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      urls.push(String(input));
+      if (String(input).includes("Sumario=ALQUILER")) return json([expediente()]);
+      return json([]);
+    };
+    const respuesta = await buscar(
+      { modo: "agente", consulta: "No puedo pagar el alquiler" },
+      { fetchImpl, ahora: AHORA, elegirHerramienta: async () => ({ tipo: "fin", motivo: "no sé" }) },
+    );
+
+    expect(respuesta.seleccion).toBe("fija");
+    expect(respuesta.interpretacion.termino).toBe("ALQUILER");
+    expect(respuesta.resultados).toHaveLength(1);
+    expect(respuesta.pasos.some((paso) => paso.herramienta === "interprete")).toBe(true);
+    expect(respuesta.advertencias.some((nota) => nota.includes("Resolvió el intérprete"))).toBe(true);
+    expect(urls.some((url) => url.includes("Sumario=ALQUILER"))).toBe(true);
+  });
+
+  it("deja la acotación como un paso humano, no como una herramienta del modelo", async () => {
+    const fetchImpl: FetchLike = async () => json([expediente({ sumario: "VILLA CRESPO" })]);
+    const respuesta = await buscar(
+      { modo: "agente", consulta: "cuáles son los últimos proyectos ingresados para aplicar en el barrio de villa crespo?" },
+      { fetchImpl, ahora: AHORA },
+    );
+
+    expect(respuesta.seleccion).toBe("no-disponible");
+    expect(respuesta.pasos).toEqual([
+      {
+        herramienta: "acotar",
+        argumentos: {},
+        resultado: "La persona elige si precisa la comuna, una calle o la fecha. El agente no lo hace solo.",
+        supervision: "humana",
+      },
+    ]);
+    expect(respuesta.sugerencias.map((idea) => idea.id)).toEqual(["comuna", "calle", "semana"]);
   });
 });
 
