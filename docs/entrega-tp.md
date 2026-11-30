@@ -40,7 +40,7 @@ Unidad 4. Prototipo académico. Fecha de esta versión: 30 de noviembre de 2026.
 Demo: [https://legisbusca.vercel.app](https://legisbusca.vercel.app).
 Código: [https://github.com/igpaolillo-nrd/legisbusca](https://github.com/igpaolillo-nrd/legisbusca).
 
-El 30 de noviembre de 2026, a la noche (hora de Argentina), esta versión consultó el webservice público **sin** `GEMINI_API_KEY`.
+El 30 de noviembre de 2026, a la noche (hora de Argentina), esta versión consultó el webservice público **sin** `GEMINI_API_KEY`. La misma consulta de alquiler, repetida sobre [la demo pública](https://legisbusca.vercel.app/api/buscar?q=No%20puedo%20pagar%20el%20alquiler&modo=agente), devolvió lo mismo: sumario `ALQUILER`, frase completa en 0, 12 expedientes y selección no disponible.
 
 | Consulta | Qué resolvió | Resultado |
 | --- | --- | --- |
