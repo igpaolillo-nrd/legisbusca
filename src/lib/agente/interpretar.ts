@@ -1,10 +1,20 @@
+import { BARRIOS } from "./comunas";
 import { TEMAS, STOP } from "./lexico";
-import { anioEnBuenosAires, normalizar } from "./normalizar";
+import { anioEnBuenosAires, fechaEnBuenosAires, normalizar } from "./normalizar";
 
 export type TipoProyecto = {
   id: "1" | "2" | "3";
   nombre: "LEY" | "RESOLUCION" | "DECLARACION";
 };
+
+export type LugarLeido = {
+  nombre: string;
+  comuna: number;
+  termino: string;
+  origen: "barrio" | "comuna";
+};
+
+export type Recencia = "abierta" | "semana" | "mes";
 
 export type Interpretacion = {
   textoOriginal: string;
@@ -22,6 +32,8 @@ export type Interpretacion = {
   comisionTexto?: string;
   estado?: { id: string; nombre: string };
   soloSancionados?: boolean;
+  lugar?: LugarLeido;
+  recencia?: Recencia;
   comparacionLiteral: boolean;
   advertencias: string[];
 };
@@ -70,6 +82,8 @@ export function interpretar(texto: string, ahora = new Date()): Interpretacion {
 
   const fechas = tomarFechas(trabajo);
   trabajo = fechas.resto;
+  const recencia = tomarRecencia(trabajo, ahora);
+  trabajo = recencia.resto;
   const anio = tomarAnio(trabajo, anioHoy);
   trabajo = anio.resto;
   const tipo = tomarTipo(normalizar(original));
@@ -77,26 +91,41 @@ export function interpretar(texto: string, ahora = new Date()): Interpretacion {
   const soloSancionados = /\b(sancionad[oa]s?|promulgad[oa]s?|ya es ley|con sancion)\b/.test(trabajo);
   const comision = tomarComision(trabajo);
   trabajo = comision.resto;
+  const lugar = tomarLugar(trabajo);
+  trabajo = lugar.resto;
   const temas = tomarTemas(trabajo);
   trabajo = temas.resto;
   const autorTexto = tomarAutor(trabajo);
+  const termino = temas.termino ?? lugar.lugar?.termino;
 
   if (temas.nota) advertencias.push(temas.nota);
+  if (lugar.lugar?.origen === "barrio" && !lugar.lugar.nombre.includes(" ")) {
+    advertencias.push(
+      `Leí «${lugar.lugar.nombre}» como el barrio de la Comuna ${lugar.lugar.comuna}. Si es un apellido, escribí diputado o diputada delante.`,
+    );
+  }
+  if (recencia.recencia === "abierta") {
+    advertencias.push("«Últimos» no es una fecha del registro. Se puede acotar a una semana, a la comuna o a una calle.");
+  }
 
-  const hayEje = Boolean(temas.termino || autorTexto || comision.texto);
+  const fechaDesde = fechas.desde ?? recencia.desde;
+  const fechaHasta = fechas.hasta ?? recencia.hasta;
+  const hayEje = Boolean(termino || autorTexto || comision.texto);
   if (!hayEje) {
     advertencias.unshift(
-      "Esa consulta sigue siendo muy amplia para el registro. Agregá un tema, un autor, una comisión o un número de expediente.",
+      "Esa consulta sigue siendo muy amplia para el registro. Agregá un tema, un barrio, un autor, una comisión o un número de expediente.",
     );
     return cerrar({
       textoOriginal: original,
       modo: "vacia",
       tipo,
       anio: anio.valor,
-      fechaDesde: fechas.desde,
-      fechaHasta: fechas.hasta,
+      fechaDesde,
+      fechaHasta,
       estado,
       soloSancionados,
+      lugar: lugar.lugar,
+      recencia: recencia.recencia,
       advertencias,
     });
   }
@@ -104,16 +133,18 @@ export function interpretar(texto: string, ahora = new Date()): Interpretacion {
   return cerrar({
     textoOriginal: original,
     modo: "dirigida",
-    termino: temas.termino,
+    termino,
     terminoAlternativo: temas.alternativo,
     tipo,
     anio: anio.valor,
-    fechaDesde: fechas.desde,
-    fechaHasta: fechas.hasta,
+    fechaDesde,
+    fechaHasta,
     autorTexto,
     comisionTexto: comision.texto,
     estado,
     soloSancionados,
+    lugar: lugar.lugar,
+    recencia: recencia.recencia,
     advertencias,
   });
 }
@@ -183,9 +214,14 @@ function redactar(interpretacion: Interpretacion): string {
   if (interpretacion.comisionTexto) partes.push(`en la comisión de ${interpretacion.comisionTexto}`);
   if (interpretacion.estado) partes.push(`en estado ${interpretacion.estado.nombre.toLowerCase()}`);
   if (interpretacion.soloSancionados) partes.push("que figuren sancionados");
+  if (interpretacion.lugar && normalizar(interpretacion.termino ?? "") !== normalizar(interpretacion.lugar.termino)) {
+    partes.push(`con el lugar leído en ${interpretacion.lugar.nombre}, Comuna ${interpretacion.lugar.comuna}`);
+  }
   if (interpretacion.anio) partes.push(`del año ${interpretacion.anio}`);
   if (interpretacion.fechaDesde || interpretacion.fechaHasta) {
     partes.push(`entre ${interpretacion.fechaDesde ?? "el inicio"} y ${interpretacion.fechaHasta ?? "hoy"}`);
+  } else if (interpretacion.recencia === "abierta") {
+    partes.push("sin una fecha de ingreso todavía");
   }
 
   let texto = `Traduzco la consulta a ${partes.join(", ")}.`;
@@ -241,6 +277,95 @@ function tomarFechas(texto: string): { desde?: string; hasta?: string; resto: st
 function normalizarFecha(fecha: string): string {
   const [dia, mes, anio] = fecha.split("/");
   return `${dia.padStart(2, "0")}/${mes.padStart(2, "0")}/${anio}`;
+}
+
+function tomarRecencia(
+  texto: string,
+  ahora: Date,
+): { recencia?: Recencia; desde?: string; hasta?: string; resto: string } {
+  const semana = texto.match(/\b(ultima semana|ultimos 7 dias|los ultimos 7 dias)\b/);
+  if (semana) {
+    return {
+      recencia: "semana",
+      desde: fechaEnBuenosAires(ahora, -7),
+      hasta: fechaEnBuenosAires(ahora, 0),
+      resto: texto.replace(semana[0], " "),
+    };
+  }
+  const mes = texto.match(/\b(ultimo mes|ultimos 30 dias|los ultimos 30 dias)\b/);
+  if (mes) {
+    return {
+      recencia: "mes",
+      desde: fechaEnBuenosAires(ahora, -30),
+      hasta: fechaEnBuenosAires(ahora, 0),
+      resto: texto.replace(mes[0], " "),
+    };
+  }
+  if (/\b(ultimos|recientes|recien ingresados|recien ingresadas)\b/.test(texto)) {
+    return {
+      recencia: "abierta",
+      resto: texto.replace(/\b(ultimos|recientes|recien ingresados|recien ingresadas)\b/g, " "),
+    };
+  }
+  return { resto: texto };
+}
+
+function tomarLugar(texto: string): { lugar?: LugarLeido; resto: string } {
+  const comuna = texto.match(/\bcomuna\s+(1[0-5]|[1-9])\b/);
+  if (comuna) {
+    const numero = Number(comuna[1]);
+    return {
+      lugar: {
+        nombre: `Comuna ${numero}`,
+        comuna: numero,
+        termino: `COMUNA ${numero}`,
+        origen: "comuna",
+      },
+      resto: texto.replace(comuna[0], " "),
+    };
+  }
+
+  const ordenados = [...BARRIOS].sort(
+    (a, b) => normalizar(b.nombre).length - normalizar(a.nombre).length,
+  );
+  for (const barrio of ordenados) {
+    const frase = normalizar(barrio.nombre);
+    const inicio = indicePalabra(texto, frase);
+    if (inicio < 0) continue;
+    const fin = inicio + frase.length;
+    const prefijo = texto.slice(0, inicio);
+    const barrioDe = prefijo.match(/\bbarrio\s+de\s+$/);
+    const barrioSolo = prefijo.match(/\bbarrio\s+$/);
+    const corte = barrioDe
+      ? inicio - barrioDe[0].length
+      : barrioSolo
+        ? inicio - barrioSolo[0].length
+        : inicio;
+    return {
+      lugar: {
+        nombre: barrio.nombre,
+        comuna: barrio.comuna,
+        termino: frase.toUpperCase(),
+        origen: "barrio",
+      },
+      resto: `${texto.slice(0, corte)} ${texto.slice(fin)}`,
+    };
+  }
+  return { resto: texto };
+}
+
+function indicePalabra(texto: string, frase: string): number {
+  let desde = 0;
+  while (desde < texto.length) {
+    const inicio = texto.indexOf(frase, desde);
+    if (inicio < 0) return -1;
+    const fin = inicio + frase.length;
+    const antes = inicio === 0 || !/[a-z0-9]/.test(texto[inicio - 1] ?? "");
+    const despues = fin === texto.length || !/[a-z0-9]/.test(texto[fin] ?? "");
+    if (antes && despues) return inicio;
+    desde = inicio + 1;
+  }
+  return -1;
 }
 
 function tomarAnio(texto: string, anioHoy: number): { valor?: string; resto: string } {

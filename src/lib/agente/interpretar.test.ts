@@ -84,6 +84,16 @@ describe("intérprete legislativo", () => {
     expect(lectura.fechaHasta).toBe("01/12/2024");
   });
 
+  it("lee un barrio como lugar y no como apellido", () => {
+    const lectura = interpretar(
+      "cuáles son los últimos proyectos ingresados para aplicar en el barrio de villa crespo?",
+      AHORA,
+    );
+    expect(lectura.lugar?.comuna).toBe(15);
+    expect(lectura.autorTexto).toBeUndefined();
+    expect(lectura.termino).toBe("VILLA CRESPO");
+  });
+
   it("en modo literal no traduce la frase", () => {
     const lectura = literalizar(interpretar("No puedo pagar el alquiler", AHORA), "No puedo pagar el alquiler");
     expect(lectura.termino).toBe("No puedo pagar el alquiler");

@@ -18,3 +18,14 @@ export function anioEnBuenosAires(ahora = new Date()): number {
     }).format(ahora),
   );
 }
+
+/** Fecha calendario de Buenos Aires, en dd/mm/aaaa. `dias` desplaza hacia adelante o atrás. */
+export function fechaEnBuenosAires(ahora = new Date(), dias = 0): string {
+  const desplazada = new Date(ahora.getTime() + dias * 86_400_000);
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "America/Buenos_Aires",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(desplazada);
+}
