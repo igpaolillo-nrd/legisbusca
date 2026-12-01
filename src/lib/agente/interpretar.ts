@@ -34,6 +34,13 @@ export type Interpretacion = {
   soloSancionados?: boolean;
   lugar?: LugarLeido;
   recencia?: Recencia;
+  posibleApellido?: string;
+  homonimo?: {
+    apellido: string;
+    nombre: string;
+    vigencia: "actual" | "historica";
+    trato: "legislador" | "legisladora";
+  };
   comparacionLiteral: boolean;
   advertencias: string[];
 };
@@ -99,8 +106,28 @@ export function interpretar(texto: string, ahora = new Date()): Interpretacion {
   trabajo = dicho.resto;
   const complemento = temas.termino || dicho.termino ? { resto: trabajo } : tomarComplemento(trabajo);
   trabajo = complemento.resto;
-  const autorTexto = tomarAutor(trabajo);
-  const termino = temas.termino ?? dicho.termino ?? complemento.termino ?? lugar.lugar?.termino;
+  const autorLeido = tomarAutor(trabajo);
+  let termino = temas.termino ?? dicho.termino ?? complemento.termino ?? lugar.lugar?.termino;
+  let autorTexto = autorLeido;
+  let posibleApellido: string | undefined;
+  const cargoExplicito = /\b(?:presentad[oa] por|diputad[oa]|legislador[a]?|autor[a]?)\b/.test(trabajo);
+  const lugarExplicito = /\b(?:calle|avenida|pasaje|barrio|comuna)\b/.test(normalizar(original));
+  if (!termino && autorTexto && !cargoExplicito && tokenUnico(autorTexto)) {
+    termino = tokenUnico(autorTexto);
+    posibleApellido = termino;
+    autorTexto = undefined;
+  } else if (termino && tokenUnico(termino) && !temas.termino && !lugar.lugar && !cargoExplicito && !lugarExplicito) {
+    posibleApellido = tokenUnico(termino);
+  }
+  if (!termino && !autorTexto && !comision.texto && !lugar.lugar) {
+    const sueltos = normalizar(original)
+      .split(" ")
+      .filter((token) => token.length >= 4 && !STOP.has(token) && !esPalabraDeTema(token));
+    if (sueltos.length === 1) {
+      termino = sueltos[0].toUpperCase();
+      posibleApellido = termino;
+    }
+  }
 
   if (temas.nota) advertencias.push(temas.nota);
   if (lugar.lugar?.origen === "barrio" && !lugar.lugar.nombre.includes(" ")) {
@@ -144,6 +171,7 @@ export function interpretar(texto: string, ahora = new Date()): Interpretacion {
     fechaDesde,
     fechaHasta,
     autorTexto,
+    posibleApellido,
     comisionTexto: comision.texto,
     estado,
     soloSancionados,
@@ -483,6 +511,13 @@ function tomarComplemento(texto: string): { termino?: string; resto: string } {
 
 function esRelleno(token: string): boolean {
   return STOP.has(token) || PARTICULAS.has(token);
+}
+
+function tokenUnico(valor: string | undefined): string | undefined {
+  if (!valor) return undefined;
+  const partes = normalizar(valor).split(" ").filter(Boolean);
+  if (partes.length !== 1) return undefined;
+  return partes[0].toUpperCase();
 }
 
 function tomarAutor(texto: string): string | undefined {

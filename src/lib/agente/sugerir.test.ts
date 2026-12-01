@@ -65,6 +65,23 @@ describe("sugerencias cuando la consulta es amplia", () => {
     expect(ideas.map((idea) => idea.id)).toEqual(["semana", "anio", "ley"]);
   });
 
+  it("pregunta si el apellido es la persona o la calle", () => {
+    const lectura = interpretar("proyectos sobre Conde", AHORA);
+    lectura.homonimo = {
+      apellido: "Conde",
+      nombre: "Conde, María Andrea",
+      vigencia: "historica",
+      trato: "legisladora",
+    };
+    const ideas = sugerir({ consulta: "proyectos sobre Conde", interpretacion: lectura, cantidad: 2, modo: "agente" });
+    expect(ideas.map((idea) => idea.id)).toEqual(["legislador", "calle"]);
+    expect(ideas[0]?.pregunta).toContain("Conde, María Andrea");
+    expect(ideas[0]?.pregunta).toContain("mandato cumplido");
+    expect(ideas[0]?.consulta).toBe("proyectos de la legisladora Conde");
+    expect(ideas[1]?.pregunta).toBe("¿O sobre la calle Conde?");
+    expect(ideas[1]?.consulta).toBe("proyectos de la calle Conde");
+  });
+
   it("no sugiere cuando la búsqueda ya es corta y precisa", () => {
     const lectura = interpretar("proyecto de ley de transporte de este año", AHORA);
     expect(sugerir({ consulta: lectura.textoOriginal, interpretacion: lectura, cantidad: 2, modo: "agente" })).toEqual([]);

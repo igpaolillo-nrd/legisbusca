@@ -20,6 +20,30 @@ export function sugerir(entrada: {
   if (entrada.modo !== "agente") return [];
   const { interpretacion, cantidad } = entrada;
   if (interpretacion.modo === "expediente" || interpretacion.modo === "ley") return [];
+  if (interpretacion.homonimo) {
+    const persona = interpretacion.homonimo;
+    const mandato = persona.vigencia === "actual" ? "mandato vigente" : "mandato cumplido";
+    const consultaPersona =
+      persona.trato === "legisladora"
+        ? `proyectos de la legisladora ${persona.apellido}`
+        : `proyectos del legislador ${persona.apellido}`;
+    return [
+      {
+        id: "legislador",
+        pregunta: `¿Querés ver más proyectos de ${persona.nombre} (${mandato})?`,
+        consulta: consultaPersona,
+        detalle: "Se buscan de a un año. El registro no responde si se le piden todos los proyectos de una persona juntos.",
+        accion: "buscar",
+      },
+      {
+        id: "calle",
+        pregunta: `¿O sobre la calle ${persona.apellido}?`,
+        consulta: `proyectos de la calle ${persona.apellido}`,
+        detalle: "El registro busca esa calle en el sumario.",
+        accion: "buscar",
+      },
+    ];
+  }
 
   const lugar = interpretacion.lugar;
   const amplia =

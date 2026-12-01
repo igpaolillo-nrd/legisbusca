@@ -122,6 +122,29 @@ describe("intérprete legislativo", () => {
     expect(interpretar("proyectos del estadio del club San Lorenzo", AHORA).termino).toBe("ESTADIO DEL CLUB SAN LORENZO");
   });
 
+  it("deja un apellido suelto como sumario y como posible legislador", () => {
+    const sobre = interpretar("proyectos sobre Conde", AHORA);
+    expect(sobre.termino).toBe("CONDE");
+    expect(sobre.posibleApellido).toBe("CONDE");
+    expect(sobre.autorTexto).toBeUndefined();
+
+    const de = interpretar("qué proyectos hay de barroetaveña?", AHORA);
+    expect(de.termino).toBe("BARROETAVENA");
+    expect(de.posibleApellido).toBe("BARROETAVENA");
+    expect(de.autorTexto).toBeUndefined();
+    expect(interpretar("Conde", AHORA).posibleApellido).toBe("CONDE");
+  });
+
+  it("no trata como apellido una calle ni a quien ya se nombró como diputada", () => {
+    const calle = interpretar("proyectos de la calle Conde", AHORA);
+    expect(calle.termino).toBe("CALLE CONDE");
+    expect(calle.posibleApellido).toBeUndefined();
+    const diputada = interpretar("proyectos de la diputada La Blunda", AHORA);
+    expect(diputada.autorTexto).toBe("la blunda");
+    expect(diputada.posibleApellido).toBeUndefined();
+    expect(interpretar("qué proyectos hay de san lorenzo?", AHORA).posibleApellido).toBeUndefined();
+  });
+
   it("toma un nombre de dos palabras dicho con «de» aunque no esté en el léxico", () => {
     const lectura = interpretar("qué proyectos hay de la usina del arte", AHORA);
     expect(lectura.termino).toBe("USINA DEL ARTE");
