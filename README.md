@@ -54,7 +54,7 @@ Sin la clave, esa selección no corre. La pantalla lo dice y resuelve el intérp
 5. Busca un tema en un léxico de lenguaje cotidiano → palabra de sumario. «no puedo pagar el alquiler» queda en `ALQUILER`. La frase larga se descarta a propósito.
 6. Si nombra un barrio, lo lee como lugar de la Ciudad y lo asocia a su comuna. Villa Crespo queda en la Comuna 15. No lo toma como apellido.
 7. Si dice «últimos» sin una fecha, lo marca como una recencia abierta. «Última semana» sí se traduce a un desde/hasta.
-8. Si nombra a una diputada o un diputado, o dice «de Grillo», consulta el autocompletado público de autores y usa el id oficial.
+8. Si nombra a una diputada o un diputado («de la diputada La Blunda», «declaraciones de Grillo sobre teatro»), consulta el autocompletado público de autores y usa el id oficial. Una palabra que puede ser apellido o calle se busca en el sumario y se cruza con la composición actual e histórica. Si hay coincidencia, pregunta cuál de las dos.
 9. Si nombra una comisión, resuelve su id de ubicación.
 10. Llama al webservice con esos filtros, no con la oración original.
 11. En paralelo, si la frase era larga, repite la búsqueda con el texto crudo y muestra las dos cantidades.
@@ -177,7 +177,7 @@ No hay secretos obligatorios. Si se carga `GEMINI_API_KEY`, se hace en las varia
 ## Límites
 
 - El índice oficial es el sumario, no el articulado.
-- El léxico cubre temas frecuentes de una consulta ciudadana, no todo el vocabulario parlamentario. Una palabra suelta que no esté en el léxico y no sea un autor se considera demasiado amplia y el agente pide más datos, a propósito.
+- El léxico cubre temas frecuentes de una consulta ciudadana, no todo el vocabulario parlamentario. Una palabra suelta se busca en el sumario. Si además coincide con un legislador, se muestran unas pocas fichas de cada lectura. No se piden todos los años de una persona: esa consulta al registro no responde.
 - El autocompletado de autores devuelve también organismos. Se prefiere el apellido que coincide; puede haber homónimos.
 - La voz depende del navegador. El OCR falla con fotos borrosas o con letra manuscrita.
 - Los resultados son una muestra de hasta 12 expedientes, reordenada. El estado «sancionado» a veces no viene en la respuesta JSON del registro; cuando falta, se dice.

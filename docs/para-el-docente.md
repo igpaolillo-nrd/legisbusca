@@ -145,6 +145,8 @@ La interpretación que viaja al registro tiene, como máximo, estos campos:
 
 `Sumario` es una frase contenida. No es un AND de palabras sueltas ni un buscador semántico. Por eso el agente manda un solo término. «Alquiler» y «Villa Crespo» no se concatenan: si hay un tema del léxico, ese tema es el sumario y el barrio queda como lugar leído, disponible para una sugerencia. Si el único eje es el barrio, el sumario es el nombre del barrio (`VILLA CRESPO`) o, si la persona ya dijo la comuna, `COMUNA 15`.
 
+Una palabra que puede ser nombre, apellido o calle no se manda como autor sin año. `GetExpedienteAvanzadaJson` con solo `IdAutoresInternos` no responde a tiempo. El servidor cruza esa palabra con los listados que alimentan la [composición actual](https://www.legislatura.gob.ar/seccion/composicion-actual.html) y la [composición histórica](https://www.legislatura.gob.ar/seccion/composicion-historica.html) (`GetDiputadosActivosNuevo` y `GetDiputadosHistorico`). Si el apellido coincide, muestra unas pocas fichas del sumario y una muestra de un solo año de esa persona, y pregunta cuál de las dos seguir. El apellido tiene que ser exacto: «Conde» no elige a «García Conde». «Condena» y «condecoración» no se presentan como la calle.
+
 ## 8. Sugerencias cuando la muestra es amplia
 
 Se arman en `src/lib/agente/sugerir.ts`, sin modelo. Aparecen si la búsqueda es del agente y se cumple alguna de estas condiciones: la muestra trae 8 o más expedientes, la persona dijo «últimos» sin fecha, o nombró un barrio.
