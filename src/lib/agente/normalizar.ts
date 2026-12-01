@@ -1,3 +1,9 @@
+export function tienePalabra(texto: string, palabra: string): boolean {
+  const token = normalizar(palabra).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!token) return false;
+  return new RegExp(`(?:^|\\s)${token}(?:\\s|$)`).test(normalizar(texto));
+}
+
 export function normalizar(texto: string): string {
   return texto
     .toLowerCase()

@@ -21,6 +21,7 @@ export type FiltroBusqueda = {
   fechaDesde?: string;
   fechaHasta?: string;
   limite?: number;
+  timeoutMs?: number;
 };
 
 function encabezados(): HeadersInit {
@@ -30,16 +31,18 @@ function encabezados(): HeadersInit {
   };
 }
 
-async function traer(url: URL, fetchImpl: FetchLike): Promise<string> {
+async function traer(url: URL, fetchImpl: FetchLike, timeoutMs = 18000): Promise<string> {
   let respuesta: Response;
   try {
     respuesta = await fetchImpl(url.toString(), {
       headers: encabezados(),
       cache: "no-store",
-      signal: AbortSignal.timeout(18000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
-    throw new ErrorRegistro("El registro público de la Legislatura no respondió a tiempo.");
+    throw new ErrorRegistro(
+      "El registro público de la Legislatura no respondió a tiempo. Suele pasar cuando se le piden todos los proyectos de una persona, o cuando hay muchas consultas seguidas.",
+    );
   }
   const texto = await respuesta.text();
   if (!respuesta.ok) {
@@ -49,6 +52,13 @@ async function traer(url: URL, fetchImpl: FetchLike): Promise<string> {
 }
 
 export async function buscarAvanzada(filtro: FiltroBusqueda, fetchImpl: FetchLike = fetch): Promise<Expediente[]> {
+  const sinSumario = !filtro.sumario?.trim();
+  const sinFecha = !filtro.anio && !filtro.fechaDesde && !filtro.fechaHasta;
+  if (filtro.autorId && sinSumario && sinFecha) {
+    throw new ErrorRegistro(
+      "No pido todos los proyectos de una persona de una sola vez. Hace falta un año o un tema.",
+    );
+  }
   const url = new URL(`${BASE}/Json.asmx/GetExpedienteAvanzadaJson`);
   const params: Record<string, string> = {
     IdProyectoTipo: filtro.tipoId ?? "",
@@ -64,7 +74,7 @@ export async function buscarAvanzada(filtro: FiltroBusqueda, fetchImpl: FetchLik
   };
   for (const [clave, valor] of Object.entries(params)) url.searchParams.set(clave, valor);
 
-  const texto = await traer(url, fetchImpl);
+  const texto = await traer(url, fetchImpl, filtro.timeoutMs);
   let datos: unknown;
   try {
     datos = JSON.parse(texto);
