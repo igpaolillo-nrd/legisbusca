@@ -115,7 +115,11 @@ export function Sugerencias({
   return (
     <section className="rounded-3xl border border-[#3b2a66] bg-[#120c22]/80 p-4" aria-label="Formas de acotar la búsqueda">
       <p className="font-mono text-[11px] tracking-[0.18em] text-[#d8b4fe] uppercase">Acotar</p>
-      <h2 className="mt-1 text-sm text-[#f3e8ff]">La consulta admite varias lecturas. Estas la acercan.</h2>
+      <h2 className="mt-1 text-sm text-[#f3e8ff]">
+        {ideas.some((idea) => idea.id === "legislador")
+          ? "¿Querés ver más proyectos de esa persona o sobre la calle?"
+          : "La consulta admite varias lecturas. Estas la acercan."}
+      </h2>
       <ul className="mt-3 space-y-2">
         {ideas.map((idea, indice) => (
           <li key={idea.id}>

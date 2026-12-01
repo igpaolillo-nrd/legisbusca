@@ -1,8 +1,9 @@
 import { correrCiclo, decidirConGemini, type ElegirHerramienta, type PasoAgente } from "@/lib/agente/ciclo";
 import { interpretar, literalizar, type Interpretacion } from "@/lib/agente/interpretar";
 import { aplicarRefinamiento, refinarConModelo, type Refinamiento } from "@/lib/agente/modelo";
-import { normalizar } from "@/lib/agente/normalizar";
+import { anioEnBuenosAires, normalizar, tienePalabra } from "@/lib/agente/normalizar";
 import { sugerir, type Sugerencia } from "@/lib/agente/sugerir";
+import { coincidencia, listarLegisladores, type Legislador } from "./composicion";
 import {
   autocompletar,
   buscarAvanzada,
@@ -41,8 +42,17 @@ export type RespuestaBusqueda = {
   pasos: PasoAgente[];
   seleccion: "modelo" | "fija" | "no-disponible";
   advertencias: string[];
+  cruce?: Cruce;
   error?: string;
   duracionMs: number;
+};
+
+export type Cruce = {
+  encabezado: string;
+  etiquetaLegislador: string;
+  etiquetaOtros: string;
+  delLegislador: Expediente[];
+  otros: Expediente[];
 };
 
 export type Dependencias = {
@@ -82,7 +92,7 @@ async function armarBusqueda(entrada: EntradaBusqueda, deps: Dependencias = {}):
   const fetchImpl = deps.fetchImpl ?? fetch;
   try {
     if (entrada.modo === "clasica") {
-      return await buscarClasica(entrada, fetchImpl, inicio);
+      return await buscarClasica(entrada, fetchImpl, inicio, deps.ahora);
     }
 
     const consulta = entrada.consulta.replace(/\s+/g, " ").trim().slice(0, 500);
@@ -124,6 +134,7 @@ async function buscarClasica(
   entrada: Extract<EntradaBusqueda, { modo: "clasica" }>,
   fetchImpl: FetchLike,
   inicio: number,
+  ahora?: Date,
 ): Promise<RespuestaBusqueda> {
   const numero = (entrada.numero ?? "").trim();
   const anio = (entrada.anio ?? "").trim();
@@ -164,8 +175,19 @@ async function buscarClasica(
   }
 
   const autor = autorTexto ? await resolver(autorTexto, "GetAutoresInternos", fetchImpl) : null;
-  const resultados = ordenar(
-    await buscarAvanzada(
+  const advertencias: string[] = [];
+  const soloAutor = Boolean(autor) && !sumario && !anioParlamentario && !entrada.fechaDesde && !entrada.fechaHasta;
+  let lista: Expediente[];
+  if (soloAutor && autor) {
+    const muestra = await muestraDelAutor(autor.id, undefined, fetchImpl, ahora ?? new Date(), 8);
+    lista = muestra.lista;
+    if (muestra.anio) {
+      advertencias.push(
+        `Pedí solo el año ${muestra.anio}: el registro no responde si se le piden todos los proyectos de una persona juntos.`,
+      );
+    }
+  } else {
+    lista = await buscarAvanzada(
       {
         sumario: sumario || undefined,
         tipoId: interpretacion.tipo?.id,
@@ -176,11 +198,10 @@ async function buscarClasica(
         limite: TOPE,
       },
       fetchImpl,
-    ),
-    interpretacion,
-  );
+    );
+  }
+  const resultados = ordenar(lista, interpretacion);
 
-  const advertencias: string[] = [];
   if (autorTexto && !autor) {
     advertencias.push(`No encontré el autor «${autorTexto}» en el padrón. La búsqueda siguió sin ese filtro.`);
   }
@@ -193,7 +214,7 @@ async function buscarClasica(
   };
 }
 
-async function ejecutarDirigida(interpretacion: Interpretacion, fetchImpl: FetchLike) {
+async function ejecutarDirigida(interpretacion: Interpretacion, fetchImpl: FetchLike, ahora: Date) {
   const autor = interpretacion.autorTexto
     ? await resolver(interpretacion.autorTexto, "GetAutoresInternos", fetchImpl)
     : null;
@@ -221,22 +242,85 @@ async function ejecutarDirigida(interpretacion: Interpretacion, fetchImpl: Fetch
   if (frena) {
     advertencias.push("Sin un tema en el sumario no listo todos los proyectos: el resultado sería cualquier expediente.");
     return {
+      interpretacion,
       autorResuelto: autor,
       comisionResuelta: comision,
       literal: { cantidad: 0, consultada: false, topeAlcanzado: false },
-      resultados: [],
+      resultados: [] as Expediente[],
+      cruce: undefined as Cruce | undefined,
+      advertencias,
+    };
+  }
+
+  const soloAutor =
+    Boolean(autor) && !interpretacion.termino && !interpretacion.lugar && !interpretacion.fechaDesde && !interpretacion.fechaHasta;
+  if (soloAutor && autor) {
+    const muestra = await muestraDelAutor(autor.id, interpretacion.anio, fetchImpl, ahora, 8);
+    if (muestra.anio && !interpretacion.anio) {
+      advertencias.push(
+        `Pedí solo el año ${muestra.anio}: el registro no responde si se le piden todos los proyectos de una persona juntos.`,
+      );
+    } else if (muestra.lista.length === 0) {
+      advertencias.push("No alcancé una muestra de un año. El registro no responde si se le piden todos los proyectos de una persona juntos.");
+    }
+    return {
+      interpretacion,
+      autorResuelto: autor,
+      comisionResuelta: comision,
+      literal: { cantidad: 0, consultada: false, topeAlcanzado: false },
+      resultados: ordenar(muestra.lista, interpretacion),
+      cruce: undefined as Cruce | undefined,
       advertencias,
     };
   }
 
   const comparacion = interpretacion.comparacionLiteral;
-  const [primarios, literales] = await Promise.all([
+  const [primarios, literales, preparado] = await Promise.all([
     consultar(interpretacion, autor?.id, comision?.id, fetchImpl),
     comparacion ? consultarLiteral(interpretacion.textoOriginal, fetchImpl) : Promise.resolve(null),
+    interpretacion.posibleApellido ? prepararCruce(interpretacion.posibleApellido, fetchImpl, ahora) : Promise.resolve(null),
   ]);
 
   let resultados = primarios;
-  if (resultados.length === 0 && interpretacion.anio) {
+  let cruce: Cruce | undefined;
+  let interpretacionSalida = interpretacion;
+  if (preparado) {
+    const enteras = primarios.filter((item) => tienePalabra(item.sumario, preparado.apellido));
+    const parecenCalle = enteras.filter((item) => /\b(calle|avenida|pasaje)\b/.test(normalizar(item.sumario)));
+    const calleDedicada = preparado.calle.filter((item) => tienePalabra(item.sumario, preparado.apellido));
+    const otros = parecenCalle.length > 0 ? parecenCalle : calleDedicada.length > 0 ? calleDedicada : enteras;
+    const delLegislador = preparado.muestra.lista;
+    const mandato = preparado.homonimo.vigencia === "actual" ? "mandato vigente" : "mandato cumplido";
+    const donde = preparado.homonimo.vigencia === "actual" ? "actual" : "histórica";
+    const visible = preparado.homonimo.apellido;
+    cruce = {
+      encabezado: `${preparado.homonimo.nombre} está en la composición ${donde} (${mandato}). ${visible} también puede ser una calle u otro proyecto. ¿Querés ver más proyectos de ${visible} o sobre la calle?`,
+      etiquetaLegislador: `${preparado.homonimo.nombre} · ${mandato}`,
+      etiquetaOtros: `Otras coincidencias de «${visible}»`,
+      delLegislador: delLegislador.slice(0, 3),
+      otros: otros.slice(0, 3),
+    };
+    resultados = [...cruce.otros, ...cruce.delLegislador];
+    if (primarios.some((item) => !tienePalabra(item.sumario, preparado.apellido))) {
+      advertencias.push(
+        `Dejé afuera sumarios donde «${preparado.homonimo.apellido}» es solo el comienzo de otra palabra, como una condena o una condecoración.`,
+      );
+    }
+    if (preparado.muestra.anio) {
+      advertencias.push(
+        `La muestra de ${preparado.homonimo.nombre} es del año ${preparado.muestra.anio}, para no pedir todos los años juntos.`,
+      );
+    } else if (cruce.delLegislador.length === 0) {
+      advertencias.push(
+        `No alcancé una muestra rápida de ${preparado.homonimo.nombre}. Podés pedirla igual: se busca de a un año.`,
+      );
+    }
+    interpretacionSalida = {
+      ...interpretacion,
+      homonimo: preparado.homonimo,
+      resumen: `${interpretacion.resumen} ${preparado.homonimo.apellido} coincide con ${preparado.homonimo.nombre} y también puede ser una calle.`,
+    };
+  } else if (resultados.length === 0 && interpretacion.anio) {
     resultados = await consultar({ ...interpretacion, anio: undefined }, autor?.id, comision?.id, fetchImpl);
     if (resultados.length > 0) {
       advertencias.push(`En ${interpretacion.anio} no hubo coincidencias. Amplié la búsqueda a otros años.`);
@@ -270,10 +354,12 @@ async function ejecutarDirigida(interpretacion: Interpretacion, fetchImpl: Fetch
   }
 
   return {
+    interpretacion: interpretacionSalida,
     autorResuelto: autor,
     comisionResuelta: comision,
     literal: literales ?? { cantidad: 0, consultada: false, topeAlcanzado: false },
-    resultados: ordenar(resultados, interpretacion),
+    resultados: ordenar(resultados, interpretacionSalida),
+    cruce,
     advertencias,
   };
 }
@@ -306,6 +392,61 @@ async function consultarLiteral(consulta: string, fetchImpl: FetchLike) {
     consultada: true,
     topeAlcanzado: lista.length >= TOPE_LITERAL,
   };
+}
+
+async function muestraDelAutor(
+  idAutor: string,
+  anioPedido: string | undefined,
+  fetchImpl: FetchLike,
+  ahora: Date,
+  limite: number,
+): Promise<{ lista: Expediente[]; anio?: string }> {
+  const anios = anioPedido ? [anioPedido] : aniosDeMuestra(anioEnBuenosAires(ahora));
+  const inicio = Date.now();
+  for (const anio of anios) {
+    if (!anioPedido && Date.now() - inicio > 18000) break;
+    try {
+      const lista = await buscarAvanzada(
+        { autorId: idAutor, anio, limite, timeoutMs: 12000 },
+        fetchImpl,
+      );
+      if (lista.length > 0) return { lista, anio };
+    } catch {
+      continue;
+    }
+  }
+  return { lista: [] };
+}
+
+function aniosDeMuestra(anio: number): string[] {
+  return [0, 1, 2, 6, 9].map((salto) => String(anio - salto));
+}
+
+async function prepararCruce(apellido: string, fetchImpl: FetchLike, ahora: Date) {
+  const lista = await listarLegisladores(fetchImpl);
+  const persona = coincidencia(lista, apellido);
+  if (!persona) return null;
+  const [muestra, calle] = await Promise.all([
+    muestraDelAutor(persona.idAutor, undefined, fetchImpl, ahora, 3),
+    buscarAvanzada({ sumario: `CALLE ${apellido}`, limite: 4, timeoutMs: 8000 }, fetchImpl).catch(
+      () => [] as Expediente[],
+    ),
+  ]);
+  return {
+    apellido,
+    homonimo: {
+      apellido: persona.apellido,
+      nombre: persona.nombreCompleto,
+      vigencia: persona.vigencia,
+      trato: tratoDe(persona),
+    },
+    muestra,
+    calle,
+  };
+}
+
+function tratoDe(persona: Legislador): "legislador" | "legisladora" {
+  return persona.sexo === "FEMENINO" ? "legisladora" : "legislador";
 }
 
 async function resolver(
@@ -484,7 +625,7 @@ async function recorridoFijo(
       }
     }
   }
-  return cerrarRecorrido(consulta, modo, interpretacion, fuente, fetchImpl, inicio);
+  return cerrarRecorrido(consulta, modo, interpretacion, fuente, fetchImpl, inicio, deps.ahora ?? new Date());
 }
 
 async function cerrarRecorrido(
@@ -494,6 +635,7 @@ async function cerrarRecorrido(
   fuente: RespuestaBusqueda["fuente"],
   fetchImpl: FetchLike,
   inicio: number,
+  ahora: Date,
 ): Promise<RespuestaBusqueda> {
   if (interpretacion.modo === "vacia") {
     return respuestaBase(consulta, modo, interpretacion, fuente, inicio);
@@ -519,11 +661,15 @@ async function cerrarRecorrido(
     };
   }
 
-  const dirigida = await ejecutarDirigida(interpretacion, fetchImpl);
+  const dirigida = await ejecutarDirigida(interpretacion, fetchImpl, ahora);
   return {
-    ...respuestaBase(consulta, modo, interpretacion, fuente, inicio),
-    ...dirigida,
-    advertencias: unicas([...interpretacion.advertencias, ...dirigida.advertencias]),
+    ...respuestaBase(consulta, modo, dirigida.interpretacion, fuente, inicio),
+    autorResuelto: dirigida.autorResuelto,
+    comisionResuelta: dirigida.comisionResuelta,
+    literal: dirigida.literal,
+    resultados: dirigida.resultados,
+    cruce: dirigida.cruce,
+    advertencias: unicas([...dirigida.interpretacion.advertencias, ...dirigida.advertencias]),
   };
 }
 

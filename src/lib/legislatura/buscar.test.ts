@@ -13,6 +13,12 @@ function json(datos: unknown, status = 200): Response {
   });
 }
 
+function autorSinCota(url: string): boolean {
+  const consulta = new URL(url);
+  const autor = consulta.searchParams.get("IdAutoresInternos");
+  return Boolean(autor) && !consulta.searchParams.get("Sumario") && !consulta.searchParams.get("AnioParlamentario") && !consulta.searchParams.get("FechaDesde");
+}
+
 function expediente(parcial: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id_expediente: "10",
@@ -112,18 +118,16 @@ describe("búsqueda dirigida", () => {
     expect(respuesta.resultados[0]?.urlOficial).toContain("expediente.aspx?id=99");
   });
 
-  it("no lista todas las leyes si el único eje era un autor inexistente", async () => {
+  it("busca en el sumario una palabra que no es legislador y no pide todos los años de un autor", async () => {
     const urls: string[] = [];
     const fetchImpl: FetchLike = async (input) => {
       const url = String(input);
       urls.push(url);
-      if (url.includes("GetAutoresInternos")) {
-        return new Response("<ArrayOfString></ArrayOfString>", {
-          status: 200,
-          headers: { "content-type": "text/xml" },
-        });
+      if (url.includes("GetDiputados")) {
+        return new Response("<Listado></Listado>", { status: 200, headers: { "content-type": "text/xml" } });
       }
-      return json([expediente()]);
+      if (url.includes("Sumario=ZUTANO")) return json([expediente({ sumario: "OBRA EN ZUTANO" })]);
+      return json([]);
     };
 
     const respuesta = await buscar(
@@ -131,9 +135,11 @@ describe("búsqueda dirigida", () => {
       { fetchImpl, ahora: AHORA },
     );
 
-    expect(respuesta.resultados).toEqual([]);
-    expect(respuesta.advertencias.join(" ")).toContain("no listo todos los proyectos");
-    expect(urls.some((url) => url.includes("GetExpedienteAvanzadaJson"))).toBe(false);
+    expect(respuesta.interpretacion.termino).toBe("ZUTANO");
+    expect(respuesta.resultados).toHaveLength(1);
+    expect(respuesta.cruce).toBeUndefined();
+    expect(urls.some(autorSinCota)).toBe(false);
+    expect(respuesta.advertencias.join(" ")).not.toContain("no listo todos los proyectos");
   });
 
   it("busca leyes de inteligencia artificial por el sumario, no por el autor", async () => {
@@ -163,6 +169,119 @@ describe("búsqueda dirigida", () => {
     expect(respuesta.resultados[0]?.numero).toBe("1268-D-2026");
     expect(urls.some((url) => url.includes("IdProyectoTipo=1") && url.includes("INTELIGENCIA"))).toBe(true);
     expect(urls.some((url) => url.includes("GetAutoresInternos"))).toBe(false);
+  });
+
+  it("cruza Conde con la composición y no muestra condena como si fuera la calle", async () => {
+    const urls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes("GetDiputadosActivosNuevo")) {
+        return new Response(
+          "<Listado><diputados><apellido>Biasi</apellido><nombre>Vanina</nombre><sexo>FEMENINO</sexo><id_autor>67451</id_autor></diputados></Listado>",
+          { status: 200, headers: { "content-type": "text/xml" } },
+        );
+      }
+      if (url.includes("GetDiputadosHistorico")) {
+        return new Response(
+          "<Listado><diputadosHistorico><apellido>Conde</apellido><nombre>María Andrea</nombre><id_autor>66404</id_autor><cantidad_exptes_autor>372</cantidad_exptes_autor></diputadosHistorico><diputadosHistorico><apellido>Garcia Conde</apellido><nombre>Luis</nombre><id_autor>66676</id_autor><cantidad_exptes_autor>10</cantidad_exptes_autor></diputadosHistorico></Listado>",
+          { status: 200, headers: { "content-type": "text/xml" } },
+        );
+      }
+      if (url.includes("CALLE")) {
+        return json([
+          expediente({
+            id_expediente: "c1",
+            nro_de_expediente: "1158-J-2022",
+            sumario: "CIRCULACION DE CALLE CONDE ENTRE ECHEVERRIA",
+          }),
+        ]);
+      }
+      if (url.includes("Sumario=CONDE")) {
+        return json([
+          expediente({ id_expediente: "x", nro_de_expediente: "2668-D-2025", sumario: "CONDENA A LOS RESPONSABLES" }),
+          expediente({ id_expediente: "y", nro_de_expediente: "240-D-2026", sumario: "CONDECORACIONES" }),
+        ]);
+      }
+      if (url.includes("IdAutoresInternos=66404") && url.includes("AnioParlamentario=2020")) {
+        return json([
+          expediente({
+            id_expediente: "p",
+            nro_de_expediente: "100-D-2020",
+            sumario: "DERECHOS DE LAS MUJERES",
+            autor_des: "CONDE, MARIA ANDREA",
+          }),
+        ]);
+      }
+      return json([]);
+    };
+
+    const respuesta = await buscar(
+      { modo: "agente", consulta: "proyectos sobre Conde" },
+      { fetchImpl, ahora: AHORA },
+    );
+
+    expect(respuesta.error).toBeUndefined();
+    expect(respuesta.interpretacion.termino).toBe("CONDE");
+    expect(respuesta.interpretacion.homonimo?.nombre).toBe("Conde, María Andrea");
+    expect(respuesta.interpretacion.homonimo?.vigencia).toBe("historica");
+    expect(respuesta.cruce?.delLegislador.map((item) => item.numero)).toEqual(["100-D-2020"]);
+    expect(respuesta.cruce?.otros.map((item) => item.numero)).toEqual(["1158-J-2022"]);
+    expect(respuesta.cruce?.encabezado).toContain("¿Querés ver más proyectos de Conde o sobre la calle?");
+    expect(respuesta.sugerencias.map((idea) => idea.id)).toEqual(["legislador", "calle"]);
+    expect(respuesta.sugerencias[1]?.consulta).toBe("proyectos de la calle Conde");
+    expect(urls.some(autorSinCota)).toBe(false);
+    expect(urls.some((url) => url.includes("GetDiputadosHistorico"))).toBe(true);
+    expect(urls.some((url) => url.includes("GetDiputadosActivosNuevo"))).toBe(true);
+  });
+
+  it("busca Barroetaveña en el sumario y no pide todos sus proyectos juntos", async () => {
+    const urls: string[] = [];
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes("GetDiputadosActivosNuevo")) {
+        return new Response("<Listado></Listado>", { status: 200, headers: { "content-type": "text/xml" } });
+      }
+      if (url.includes("GetDiputadosHistorico")) {
+        return new Response(
+          "<Listado><diputadosHistorico><apellido>Barroetaveña</apellido><nombre>Matías</nombre><sexo>MASCULINO</sexo><id_autor>66906</id_autor><cantidad_exptes_autor>80</cantidad_exptes_autor></diputadosHistorico></Listado>",
+          { status: 200, headers: { "content-type": "text/xml" } },
+        );
+      }
+      if (url.includes("Sumario=BARROETAVENA")) {
+        return json([
+          expediente({
+            id_expediente: "b",
+            nro_de_expediente: "1178-D-2021",
+            sumario: "DESIGNASE A LOS DIPUTADOS BARROETAVENA Y REYES",
+          }),
+        ]);
+      }
+      if (url.includes("IdAutoresInternos=66906") && url.includes("AnioParlamentario=2026")) {
+        return json([
+          expediente({
+            id_expediente: "b2",
+            nro_de_expediente: "3250-D-2026",
+            sumario: "PROYECTO DEL DIPUTADO",
+            autor_des: "BARROETAVENA, MATIAS",
+          }),
+        ]);
+      }
+      return json([]);
+    };
+
+    const respuesta = await buscar(
+      { modo: "agente", consulta: "qué proyectos hay de barroetaveña?" },
+      { fetchImpl, ahora: AHORA },
+    );
+
+    expect(respuesta.error).toBeUndefined();
+    expect(respuesta.interpretacion.termino).toBe("BARROETAVENA");
+    expect(respuesta.interpretacion.autorTexto).toBeUndefined();
+    expect(respuesta.cruce?.delLegislador[0]?.numero).toBe("3250-D-2026");
+    expect(respuesta.cruce?.otros[0]?.numero).toBe("1178-D-2021");
+    expect(urls.some(autorSinCota)).toBe(false);
   });
 
   it("explica cuando el registro no responde", async () => {
